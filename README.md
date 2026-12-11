@@ -4,6 +4,20 @@
 
 This is a Linux TDP Decky Plugin with support for AMD and experimental Intel support
 
+## What's different from the original?
+
+This fork keeps the usual SimpleDeckyTDP features, but adds a few Legion Go 2-specific improvements:
+
+- **Three separate power limits:** The original TDP slider now controls the main limit (SPL). Two extra sliders let you raise the short boost limit (SPPT) and the fast boost limit (FPPT) independently.
+- **Shows what the firmware actually accepted:** Under the sliders, the plugin reads the values back from Lenovo's firmware interface and displays the applied SPL, SPPT and FPPT limits. These are configured power limits, not a live reading of how many watts the CPU is using.
+- **Checks that changes were applied:** After changing the limits, the plugin reads them back to check that Lenovo's firmware accepted the new values. It only retries with a temporary switch away from the Custom profile and back if a direct write was ignored.
+- **Remembers settings per profile:** The two boost offsets are saved with the existing TDP profile. They can therefore differ between the default profile, individual games and separate AC-power profiles (when those profile options are enabled).
+- **Keeps working with polling and resume:** The existing background polling and sleep-resume handling also reapply the three Legion Go 2 limits.
+
+These additions are for the **Lenovo Legion Go 2**. Other supported devices keep using their existing SimpleDeckyTDP control paths.
+
+
+- [What's different from the original?](#whats-different-from-the-original)
 - [Features](#features)
 - [Compatibility](#compatibility)
 - [Requirements](#requirements)
