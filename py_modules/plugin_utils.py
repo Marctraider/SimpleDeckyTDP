@@ -88,7 +88,10 @@ def set_tdp_for_tdp_profile(tdp_profile):
   if tdp_profile.get('tdp'):
     try:
       with plugin_timeout.time_limit(3):
-        set_tdp(tdp_profile.get('tdp'))
+        tdp = int(tdp_profile.get('tdp'))
+        sppt_offset = int(tdp_profile.get('spptOffset', 0))
+        fppt_offset = int(tdp_profile.get('fpptOffset', 0))
+        set_tdp(tdp, tdp + sppt_offset, tdp + fppt_offset)
     except Exception as e:
       decky_plugin.logger.error(f'main#set_tdp_for_tdp_profile timeout {e}')
 
@@ -119,11 +122,13 @@ def set_gpu_for_tdp_profile(tdp_profile):
       decky_plugin.logger.error(f'main#set_gpu_for_game_id timeout {e}')
 
 
-def persist_tdp(tdp, game_id):
+def persist_tdp(tdp, sppt_offset, fppt_offset, game_id):
   bootstrap_profile(game_id)
   tdp_profile = {
     f"{game_id}": {
-      "tdp": tdp
+      "tdp": tdp,
+      "spptOffset": sppt_offset,
+      "fpptOffset": fppt_offset
     }
   }
   merge_tdp_profiles(tdp_profile)
