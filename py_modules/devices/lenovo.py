@@ -35,45 +35,163 @@ def get_platform_profile_path():
 
   return PLATFORM_PROFILE_PATH
 
-def set_tdp(tdp, max_retries=3):
+def set_tdp(spl, sppt=None, fppt=None, max_retries=3):
+  """Apply SPL, SPPT and FPPT in Lenovo's Custom profile.
+
+  First try writing in place. Only if firmware read-back shows that one or
+  more values did not stick, force a profile transition and retry.
+  """
+  sppt = spl if sppt is None else sppt
+  fppt = sppt if fppt is None else fppt
+  targets = clamp_tdp_limits(spl, sppt, fppt)
+  if targets is None:
+    decky_plugin.logger.error(f"{__name__} Invalid Lenovo TDP limits: {spl}/{sppt}/{fppt}")
+    return False
+
+  if not supports_wmi_tdp():
+    decky_plugin.logger.error(f"{__name__} Lenovo WMI TDP paths not found")
+    return False
+
+  target_spl, target_sppt, target_fppt = targets
+  decky_plugin.logger.info(
+    f"{__name__} Applying Lenovo SPL/SPPT/FPPT {target_spl}/{target_sppt}/{target_fppt} W"
+  )
+
+  profile_path = os.path.join(get_platform_profile_path(), "profile")
+  try:
+    with open(profile_path, "r") as f:
+      current_profile = f.read().strip()
+  except Exception:
+    current_profile = ""
+
   for attempt in range(max_retries):
-    profile_ok = set_platform_profile("custom")
-    if not profile_ok and attempt < max_retries - 1:
-      delay = 0.3 * (attempt + 1)
-      decky_plugin.logger.warning(f"{__name__} platform profile failed, retrying in {delay}s (attempt {attempt + 1}/{max_retries})")
-      sleep(delay)
-      continue
-
-    if (
-      os.path.exists(LENOVO_WMI_FAST_PATH)
-      and os.path.exists(LENOVO_WMI_SLOW_PATH)
-      and os.path.exists(LENOVO_WMI_STAPM_PATH)
-    ):
-      decky_plugin.logger.info(f"{__name__} Setting Lenovo WMI TDP {tdp}")
-
+    if current_profile != "custom":
+      if not set_platform_profile("custom"):
+        if attempt < max_retries - 1:
+          sleep(0.3 * (attempt + 1))
+          continue
+        return False
       sleep(0.3)
-      ok_fast = set_suffix_tdp(tdp, FAST_SUFFIX)
-      sleep(0.3)
-      ok_slow = set_suffix_tdp(tdp, SLOW_SUFFIX)
-      sleep(0.3)
-      ok_stapm = set_suffix_tdp(tdp, STAPM_SUFFIX)
 
-      if ok_fast and ok_slow and ok_stapm:
+    if write_and_verify_tdp(target_spl, target_sppt, target_fppt):
+      return True
+
+    # Go 2 firmware can silently ignore in-place WMI writes while Custom is
+    # already selected. Try the normal write first; only then force a real
+    # transition away from Custom and back into it.
+    if attempt < max_retries - 1 and bounce_back_to_custom():
+      sleep(0.3)
+      if write_and_verify_tdp(target_spl, target_sppt, target_fppt):
         return True
 
-      if attempt < max_retries - 1:
-        delay = 0.3 * (attempt + 1)
-        decky_plugin.logger.warning(f"{__name__} TDP write incomplete, retrying in {delay}s (attempt {attempt + 1}/{max_retries})")
-        sleep(delay)
-        continue
-
-    decky_plugin.logger.error(f"{__name__} WMI TDP paths not found (attempt {attempt + 1}/{max_retries})")
+    current_profile = "custom"
     if attempt < max_retries - 1:
       delay = 0.3 * (attempt + 1)
+      decky_plugin.logger.warning(
+        f"{__name__} Lenovo TDP read-back mismatch, retrying in {delay}s "
+        f"(attempt {attempt + 1}/{max_retries})"
+      )
       sleep(delay)
 
-  decky_plugin.logger.error(f"{__name__} Failed to set TDP {tdp} after {max_retries} attempts")
+  decky_plugin.logger.error(
+    f"{__name__} Failed to apply Lenovo SPL/SPPT/FPPT "
+    f"{target_spl}/{target_sppt}/{target_fppt} W"
+  )
   return False
+
+
+def clamp_tdp_limits(spl, sppt, fppt):
+  """Clamp each limit to its own firmware range while preserving SPL <= SPPT <= FPPT."""
+  limits = {
+    STAPM_SUFFIX: get_tdp_limit(STAPM_SUFFIX),
+    SLOW_SUFFIX: get_tdp_limit(SLOW_SUFFIX),
+    FAST_SUFFIX: get_tdp_limit(FAST_SUFFIX),
+  }
+
+  def minimum(suffix):
+    return limits[suffix][0] if limits[suffix][0] is not None else 0
+
+  def maximum(suffix):
+    return limits[suffix][1]
+
+  def clamp(value, lower, upper):
+    value = int(value)
+    return max(lower, min(value, upper)) if upper is not None else max(lower, value)
+
+  # SPL must leave room for both boost limits above it.
+  spl_max_values = [maximum(s) for s in (STAPM_SUFFIX, SLOW_SUFFIX, FAST_SUFFIX)]
+  spl_max = min(v for v in spl_max_values if v is not None) if any(v is not None for v in spl_max_values) else None
+  spl_min = minimum(STAPM_SUFFIX)
+  if spl_max is not None and spl_min > spl_max:
+    return None
+  spl = clamp(spl, spl_min, spl_max)
+
+  sppt_min = max(minimum(SLOW_SUFFIX), spl)
+  sppt_max_values = [maximum(SLOW_SUFFIX), maximum(FAST_SUFFIX)]
+  sppt_max = min(v for v in sppt_max_values if v is not None) if any(v is not None for v in sppt_max_values) else None
+  if sppt_max is not None and sppt_min > sppt_max:
+    return None
+  sppt = clamp(sppt, sppt_min, sppt_max)
+
+  fppt_min = max(minimum(FAST_SUFFIX), sppt)
+  fppt_max = maximum(FAST_SUFFIX)
+  if fppt_max is not None and fppt_min > fppt_max:
+    return None
+  fppt = clamp(fppt, fppt_min, fppt_max)
+  return spl, sppt, fppt
+
+
+def write_and_verify_tdp(spl, sppt, fppt):
+  """Write in SPL/SPPT/FPPT order and verify each WMI current_value."""
+  ok_spl = set_suffix_tdp(spl, STAPM_SUFFIX)
+  ok_sppt = set_suffix_tdp(sppt, SLOW_SUFFIX)
+  ok_fppt = set_suffix_tdp(fppt, FAST_SUFFIX)
+  values = read_current_tdp_values()
+  expected = {"spl": spl, "sppt": sppt, "fppt": fppt}
+  verified = all(values.get(key) == value for key, value in expected.items())
+  if not verified:
+    decky_plugin.logger.warning(
+      f"{__name__} Lenovo WMI read-back mismatch: got {values}, expected {expected}"
+    )
+  return ok_spl and ok_sppt and ok_fppt and verified
+
+
+def read_current_tdp_values():
+  values = {}
+  for key, suffix in (("spl", STAPM_SUFFIX), ("sppt", SLOW_SUFFIX), ("fppt", FAST_SUFFIX)):
+    try:
+      with open(f"{LENOVO_WMI_PATH}/{suffix}/current_value", "r") as f:
+        values[key] = int(f.read().strip())
+    except Exception:
+      values[key] = None
+  return values
+
+
+def bounce_back_to_custom():
+  """Force a Custom-slot re-entry only after a failed direct write."""
+  profile_base = get_platform_profile_path()
+  if not profile_base:
+    return False
+
+  choices_path = os.path.join(profile_base, "choices")
+  try:
+    with open(choices_path, "r") as f:
+      choices = f.read().split()
+  except Exception:
+    choices = []
+
+  alternate = next(
+    (choice for choice in ("low-power", "balanced", "performance") if choice in choices),
+    next((choice for choice in choices if choice != "custom"), None)
+  )
+  if not alternate:
+    decky_plugin.logger.error(f"{__name__} No alternate platform profile available for WMI retry")
+    return False
+
+  if not set_platform_profile(alternate):
+    return False
+  sleep(0.2)
+  return set_platform_profile("custom")
 
 def supports_wmi_tdp():
   if (
@@ -109,22 +227,49 @@ def set_suffix_tdp(tdp: int, suffix: str) -> bool:
   suffix_path = f'{LENOVO_WMI_PATH}/{suffix}/current_value'
 
   try:
+    min_tdp, max_tdp = get_tdp_limit(suffix)
+    tdp_value = int(tdp)
+    if min_tdp is not None:
+      tdp_value = max(min_tdp, tdp_value)
+    if max_tdp is not None:
+      tdp_value = min(max_tdp, tdp_value)
+
     with open(suffix_path, "w") as f:
-      min, max = get_tdp_limit(suffix)
-
-      tdp_value = tdp
-
-      if min and tdp_value < min:
-        tdp_value = min
-      if max and tdp_value > max:
-        tdp_value = max
-
       f.write(str(tdp_value))
-      decky_plugin.logger.info(f'set {suffix} WMI TDP {tdp_value}')
+    decky_plugin.logger.info(f'set {suffix} WMI TDP {tdp_value}')
     return True
   except Exception as e:
     decky_plugin.logger.error(f"{__name__} Failed to write {suffix} TDP: {e}")
     return False
+
+
+def get_tdp_status():
+  """Read back firmware-applied WMI limits and the available per-limit ranges."""
+  values = read_current_tdp_values()
+  minimum = {}
+  maximum = {}
+  suffixes = {"spl": STAPM_SUFFIX, "sppt": SLOW_SUFFIX, "fppt": FAST_SUFFIX}
+  for key, suffix in suffixes.items():
+    try:
+      minimum[key], maximum[key] = get_tdp_limit(suffix)
+    except Exception:
+      minimum[key], maximum[key] = None, None
+
+  profile = None
+  try:
+    profile_path = os.path.join(get_platform_profile_path(), "profile")
+    with open(profile_path, "r") as f:
+      profile = f.read().strip()
+  except Exception:
+    pass
+
+  return {
+    "available": all(values.get(key) is not None for key in ("spl", "sppt", "fppt")),
+    "values": values,
+    "minimum": minimum,
+    "maximum": maximum,
+    "profile": profile,
+  }
 
 def get_tdp_limit(suffix: str):
   min = get_min_tdp(suffix)
