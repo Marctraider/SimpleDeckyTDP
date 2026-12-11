@@ -74,12 +74,12 @@ def set_epp_for_tdp_profile(tdp_profile):
     power_utils.set_epp(epp)
 
 def set_smt_for_tdp_profile(tdp_profile):
-    smt = tdp_profile.get('smt', False)
+    smt = tdp_profile.get('smt', True)
 
     set_smt(smt)
 
 def set_cpu_boost_for_tdp_profile(tdp_profile):
-  cpu_boost = tdp_profile.get('cpuBoost', False)
+  cpu_boost = tdp_profile.get('cpuBoost', True)
 
   if supports_cpu_boost():
     set_cpb_boost(cpu_boost)
