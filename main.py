@@ -57,6 +57,24 @@ class Plugin:
   async def get_settings(self):
     try:
       settings = get_saved_settings()
+
+      # Seed CPU defaults only when no default profile exists (clean install).
+      # Existing profiles and their explicitly saved CPU settings are preserved.
+      if not settings.get('tdpProfiles', {}).get('default'):
+        merge_tdp_profiles({
+          'default': {
+            'cpuBoost': True,
+            'smt': True,
+            'powerControls': {
+              'amd-pstate-epp': {
+                'powerGovernor': 'powersave',
+                'epp': 'balance_performance'
+              }
+            }
+          }
+        })
+        settings = get_saved_settings()
+
       try:
         with plugin_timeout.time_limit(5):
           settings['advancedOptions'] = advanced_options.get_advanced_options()
