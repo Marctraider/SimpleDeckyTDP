@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { DeckyRow, DeckySlider } from "../atoms/DeckyFrontendLib";
-import { Devices, getLenovoTdpStatus, LenovoTdpStatus } from "../../backend/utils";
+import { getLenovoTdpStatus, LenovoTdpStatus } from "../../backend/utils";
 import {
   activeTdpProfileSelector,
   setReduxFpptOffset,
   setReduxSpptOffset,
 } from "../../redux-modules/settingsSlice";
-import { useDeviceName } from "../../hooks/useDeviceName";
 
 const MAX_BOOST_OFFSET_W = 15;
 
@@ -20,11 +19,6 @@ const emptyStatus: LenovoTdpStatus = {
 };
 
 const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
-  const deviceName = useDeviceName();
-  const isLegionGo2 =
-    deviceName.includes(Devices.LEGION_GO_2_Z2_EXTREME) ||
-    deviceName.includes(Devices.LEGION_GO_2_Z2);
-
   const dispatch = useDispatch();
   const { tdpProfile } = useSelector(activeTdpProfileSelector);
   const tdp = tdpProfile?.tdp ?? 12;
@@ -32,8 +26,20 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
   const fpptOffset = tdpProfile?.fpptOffset ?? 0;
   const [status, setStatus] = useState<LenovoTdpStatus | null>(null);
 
+  const statusReady = Boolean(
+    status?.available &&
+    status.minimum.spl != null &&
+    status.minimum.sppt != null &&
+    status.minimum.fppt != null &&
+    status.maximum.spl != null &&
+    status.maximum.sppt != null &&
+    status.maximum.fppt != null &&
+    status.values.spl != null &&
+    status.values.sppt != null &&
+    status.values.fppt != null
+  );
+
   useEffect(() => {
-    if (!isLegionGo2) return;
     let active = true;
 
     const refresh = async () => {
@@ -51,7 +57,7 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [isLegionGo2]);
+  }, []);
 
   const firmwareSpptHeadroom =
     status?.maximum.sppt == null ? 0 : Math.max(0, status.maximum.sppt - tdp);
@@ -68,7 +74,7 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
   // If raising SPL removes available boost headroom, persist the bounded offsets
   // so the sliders, saved profile and firmware target continue to agree.
   useEffect(() => {
-    if (!isLegionGo2 || !status?.available) return;
+    if (!statusReady) return;
 
     if (shownSpptOffset !== spptOffset) {
       dispatch(setReduxSpptOffset(shownSpptOffset));
@@ -78,8 +84,7 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
     }
   }, [
     dispatch,
-    isLegionGo2,
-    status?.available,
+    statusReady,
     tdp,
     spptOffset,
     fpptOffset,
@@ -87,16 +92,12 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
     shownFpptOffset,
   ]);
 
-  if (!isLegionGo2) return null;
-
   const values = status?.values;
-  const appliedText =
-    status?.available &&
-    values?.spl != null &&
-    values?.sppt != null &&
-    values?.fppt != null
-      ? `SPL ${values.spl} W  ·  SPPT ${values.sppt} W  ·  FPPT ${values.fppt} W`
-      : "Waiting for Lenovo WMI read-back…";
+  const appliedText = statusReady
+    ? `SPL ${values?.spl} W  ·  SPPT ${values?.sppt} W  ·  FPPT ${values?.fppt} W`
+    : status === null
+      ? "Waiting for Lenovo WMI status and firmware ranges…"
+      : "Lenovo WMI ranges/read-back are not currently available";
 
   const onSpptChange = (value: number) => {
     dispatch(setReduxSpptOffset(value));
@@ -117,7 +118,7 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
           min={0}
           max={Math.max(1, spptMax)}
           step={1}
-          disabled={disabled || !status?.available || spptMax === 0}
+          disabled={disabled || !statusReady || spptMax === 0}
           onChange={onSpptChange}
           notchTicksVisible
           showValue
@@ -130,7 +131,7 @@ const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
           min={shownSpptOffset}
           max={Math.max(1, fpptMax)}
           step={1}
-          disabled={disabled || !status?.available || fpptMax <= shownSpptOffset}
+          disabled={disabled || !statusReady || fpptMax <= shownSpptOffset}
           onChange={onFpptChange}
           notchTicksVisible
           showValue
