@@ -4,6 +4,8 @@ import { PowerControlInfo } from "../utils/constants";
 
 export enum Devices {
   LEGION_GO = "83E1",
+  LEGION_GO_2_Z2_EXTREME = "83N0",
+  LEGION_GO_2_Z2 = "83N1",
   LEGION_GO_S_Z2_GO = "83L3",
   LEGION_GO_S_Z1_EXTREME = "83N6",
   ROG_ALLY = "ROG Ally RC71",
@@ -94,6 +96,7 @@ export enum GpuModes {
 export enum ServerAPIMethods {
   SET_SETTING = "set_setting",
   GET_SETTINGS = "get_settings",
+  GET_LENOVO_TDP_STATUS = "get_lenovo_tdp_status",
   LOG_INFO = "log_info",
   SET_TDP = "set_tdp",
   SAVE_TDP = "save_tdp",
@@ -119,6 +122,18 @@ export enum ServerAPIMethods {
 }
 
 export const getSettings = callable<[], unknown>(ServerAPIMethods.GET_SETTINGS);
+
+export type LenovoTdpStatus = {
+  available: boolean;
+  values: { spl: number | null; sppt: number | null; fppt: number | null };
+  minimum: { spl: number | null; sppt: number | null; fppt: number | null };
+  maximum: { spl: number | null; sppt: number | null; fppt: number | null };
+  profile: string | null;
+};
+
+export const getLenovoTdpStatus = callable<[], LenovoTdpStatus>(
+  ServerAPIMethods.GET_LENOVO_TDP_STATUS,
+);
 export const setSetting = ({
   name,
   value,
@@ -230,16 +245,20 @@ export const setEpp = ({
 
 export const persistTdp = ({
   tdp,
+  spptOffset,
+  fpptOffset,
   gameId,
 }: {
   tdp: number;
+  spptOffset: number;
+  fpptOffset: number;
   gameId: string;
 }) => {
   if (IS_DESKTOP) {
-    return call(ServerAPIMethods.PERSIST_TDP, { tdp, gameId });
+    return call(ServerAPIMethods.PERSIST_TDP, { tdp, spptOffset, fpptOffset, gameId });
   }
 
-  return call(ServerAPIMethods.PERSIST_TDP, tdp, gameId);
+  return call(ServerAPIMethods.PERSIST_TDP, tdp, spptOffset, fpptOffset, gameId);
 };
 
 export const setValuesForGameId = ({ gameId }: { gameId: string }) => {
