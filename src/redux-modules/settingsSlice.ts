@@ -113,7 +113,7 @@ const initialState: SettingsState = {
       tdp: DEFAULT_START_TDP,
       spptOffset: 0,
       fpptOffset: 0,
-      cpuBoost: false,
+      cpuBoost: true,
       smt: true,
       gpuMode: GpuModes.BALANCE,
       minGpuFrequency: undefined,
