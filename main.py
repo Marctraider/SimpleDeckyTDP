@@ -103,8 +103,11 @@ class Plugin:
   async def set_values_for_game_id(self, gameId):
     plugin_utils.set_values_for_game_id(gameId)
   
-  async def persist_tdp(self, tdp, gameId):
-    plugin_utils.persist_tdp(tdp, gameId)
+  async def persist_tdp(self, tdp, spptOffset, fpptOffset, gameId):
+    plugin_utils.persist_tdp(tdp, spptOffset, fpptOffset, gameId)
+
+  async def get_lenovo_tdp_status(self):
+    return lenovo.get_tdp_status()
 
   async def persist_gpu(self, minGpuFrequency, maxGpuFrequency, gameId):
     plugin_utils.persist_gpu(minGpuFrequency, maxGpuFrequency, gameId)
