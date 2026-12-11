@@ -1,4 +1,3 @@
-import PowerGovernorSlider from "../atoms/PowerGovernorSlider";
 import EppSlider from "../atoms/EppSlider";
 import { CpuFeatureToggles } from "../atoms/CpuFeatureToggles";
 import ErrorBoundary from "../ErrorBoundary";
@@ -59,11 +58,6 @@ const PowerControl = () => {
           />
         </DeckyRow>
       )}
-      <DeckyRow>
-        <ErrorBoundary title="Power Governor Slider">
-          <PowerGovernorSlider powerControlInfo={powerControlInfo} />
-        </ErrorBoundary>
-      </DeckyRow>
       <DeckyRow>
         <ErrorBoundary title="Epp Dropdown">
           <EppSlider powerControlInfo={powerControlInfo} />
