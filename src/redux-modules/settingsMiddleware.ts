@@ -8,6 +8,8 @@ import {
   setGpuFrequency,
   setGpuMode,
   setReduxTdp,
+  setReduxSpptOffset,
+  setReduxFpptOffset,
   updateAdvancedOption,
   updateInitialLoad,
   updatePollRate,
@@ -80,9 +82,18 @@ export const settingsMiddleware =
       });
     }
 
-    if (action.type === setReduxTdp.type) {
+    if (
+      action.type === setReduxTdp.type ||
+      action.type === setReduxSpptOffset.type ||
+      action.type === setReduxFpptOffset.type
+    ) {
+      const activeProfile =
+        state.settings.tdpProfiles[activeGameId] ||
+        state.settings.tdpProfiles.default;
       debouncedPersistTdp({
-        tdp: action.payload as number,
+        tdp: activeProfile.tdp,
+        spptOffset: activeProfile.spptOffset ?? 0,
+        fpptOffset: activeProfile.fpptOffset ?? 0,
         gameId: activeGameId,
       });
     }

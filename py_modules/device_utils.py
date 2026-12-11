@@ -143,6 +143,13 @@ def is_legion_go():
     return True
   return False
 
+def is_legion_go_2():
+  device_name = get_device_name()
+  return device_name in (
+    Devices.LEGION_GO_2_Z2_EXTREME.value,
+    Devices.LEGION_GO_2_Z2.value,
+  )
+
 def is_steam_deck():
   device_name = get_device_name()
 

@@ -62,7 +62,7 @@ def intel_tdp_path():
 
   return INTEL_TDP_PATH
 
-def set_tdp(tdp: int):
+def set_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
   if not advanced_options.tdp_control_enabled():
     return
 
@@ -79,12 +79,21 @@ def set_tdp(tdp: int):
 
     return execute_tdp_command(tdp, tdp_path)
   else:
-    return set_amd_tdp(tdp)
+    return set_amd_tdp(tdp, sppt_tdp, fppt_tdp)
 
-def set_amd_tdp(tdp: int):
+def set_amd_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
   try:
     with plugin_timeout.time_limit(4):
-      if (
+      if device_utils.is_legion_go_2():
+        if not lenovo.supports_wmi_tdp():
+          decky_plugin.logger.error(f"{__name__} Legion Go 2 Lenovo WMI TDP paths are unavailable")
+          return False
+        return lenovo.set_tdp(
+          tdp,
+          tdp if sppt_tdp is None else sppt_tdp,
+          tdp if fppt_tdp is None else fppt_tdp,
+        )
+      elif (
         device_utils.is_legion_go()
         and advanced_options.get_setting(
           LegionGoSettings.CUSTOM_TDP_MODE.value

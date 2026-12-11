@@ -54,6 +54,8 @@ export interface TdpRangeState {
 
 export type TdpProfile = {
   tdp: number;
+  spptOffset: number;
+  fpptOffset: number;
   cpuBoost: boolean;
   smt: boolean;
   minGpuFrequency?: number;
@@ -109,6 +111,8 @@ const initialState: SettingsState = {
   tdpProfiles: {
     default: {
       tdp: DEFAULT_START_TDP,
+      spptOffset: 0,
+      fpptOffset: 0,
       cpuBoost: false,
       smt: true,
       gpuMode: GpuModes.BALANCE,
@@ -144,6 +148,14 @@ export const settingsSlice = createSlice({
       } else {
         set(state.tdpProfiles, `default.tdp`, tdp);
       }
+    },
+    setReduxSpptOffset: (state, action: PayloadAction<number>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.spptOffset`, action.payload);
+    },
+    setReduxFpptOffset: (state, action: PayloadAction<number>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.fpptOffset`, action.payload);
     },
     updateMinTdp: (state, action: PayloadAction<number>) => {
       state.minTdp = action.payload;
@@ -705,6 +717,8 @@ export const {
   updateAdvancedOption,
   updatePowerGovernor,
   setReduxTdp,
+  setReduxSpptOffset,
+  setReduxFpptOffset,
   updateEpp,
   setAcPower,
 } = settingsSlice.actions;
