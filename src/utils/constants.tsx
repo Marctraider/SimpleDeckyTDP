@@ -127,7 +127,7 @@ export const DEFAULT_POWER_CONTROLS: PowerControlsType = {
     powerGovernor: PowerGovernorOptions.POWER_SAVE,
   },
   [ScalingDrivers.PSTATE_EPP]: {
-    epp: EppOptions.BALANCE_POWER_SAVE,
+    epp: EppOptions.BALANCE_PERFORMANCE,
     powerGovernor: PowerGovernorOptions.POWER_SAVE,
   },
   [ScalingDrivers.PSTATE]: {
