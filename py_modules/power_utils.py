@@ -18,7 +18,7 @@ class EppOptions(Enum):
 
 # if manual CPU controls are disabled by the end user, these values are used by default instead
 DEFAULT_CPU_PROFILE = {
-  "cpuBoost": False,
+  "cpuBoost": True,
   "smt": True,
   "powerControls": {
       "intel_cpufreq": {
@@ -29,7 +29,7 @@ DEFAULT_CPU_PROFILE = {
           "powerGovernor": PowerGovernorOptions.POWER_SAVE.value
       },
       "amd-pstate-epp": {
-          "epp": EppOptions.BALANCE_POWER.value,
+          "epp": EppOptions.BALANCE_PERFORMANCE.value,
           "powerGovernor": PowerGovernorOptions.POWER_SAVE.value
       },
       "amd-pstate": {
@@ -51,7 +51,7 @@ RECOMMENDED_DEFAULTS = {
     'powerGovernor': PowerGovernorOptions.POWER_SAVE.value
   },
   'amd-pstate-epp': {
-    'epp': EppOptions.BALANCE_POWER.value,
+    'epp': EppOptions.BALANCE_PERFORMANCE.value,
     'powerGovernor': PowerGovernorOptions.POWER_SAVE.value
   },
   'amd-pstate': {
