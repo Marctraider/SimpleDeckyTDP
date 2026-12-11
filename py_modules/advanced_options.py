@@ -103,7 +103,7 @@ def get_default_options():
     'name': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS', 'Enable manual CPU Controls'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': True,
-    'description': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS_DESC', 'Enables manual CPU boost, SMT, Power Governor, and EPP controls'),
+    'description': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS_DESC', 'Enables manual CPU boost, SMT, and EPP controls'),
     'currentValue': get_value(DefaultSettings.ENABLE_POWER_CONTROL, True),
     'statePath': DefaultSettings.ENABLE_POWER_CONTROL.value
   }
@@ -112,10 +112,10 @@ def get_default_options():
 
   if not device_utils.is_intel():
     simple_epp_labels = {
-      'name': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS', 'Enable simple Governor + Epp Labels'),
+      'name': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS', 'Enable simple EPP labels'),
       'type': AdvancedOptionsType.BOOLEAN.value,
       'defaultValue': True,
-      'description': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS_DESC', 'Enables more intuitive labels for EPP and Power Governor'),
+      'description': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS_DESC', 'Enables more intuitive EPP labels'),
       'currentValue': get_value(DefaultSettings.ENABLE_SIMPLE_EPP_LABELS, True),
       'statePath': DefaultSettings.ENABLE_SIMPLE_EPP_LABELS.value,
       'disabled': {
@@ -130,7 +130,7 @@ def get_default_options():
     'name': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT', 'Enable Automatic CPU management'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': False,
-    'description': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT_DESC', 'Enables automatic management of CPU Boost, EPP, SMT, and Governor'),
+    'description': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT_DESC', 'Enables automatic management of CPU Boost, EPP, and SMT'),
     'currentValue': get_value(DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT, False),
     'statePath': DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT.value,
     'disabled': {
