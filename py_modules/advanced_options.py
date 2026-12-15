@@ -32,7 +32,6 @@ class DefaultSettings(Enum):
   FORCE_DISABLE_SUSPEND_ACTIONS = 'forceDisableSuspendActions'
   ENABLE_CHARGE_LIMIT = 'enableChargeLimit'
   CHARGE_LIMIT = 'chargeLimit'
-  ENABLE_SIMPLE_EPP_LABELS = 'enableSimpleEppLabels'
   ENABLE_MAX_TDP_OVERRIDE = 'enableMaxTdpOverride'
 
 class RogAllySettings(Enum):
@@ -110,21 +109,6 @@ def get_default_options():
 
   options.append(manual_cpu_controls)
 
-  if not device_utils.is_intel():
-    simple_epp_labels = {
-      'name': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS', 'Enable simple EPP labels'),
-      'type': AdvancedOptionsType.BOOLEAN.value,
-      'defaultValue': True,
-      'description': t('ADVANCED_ENABLE_SIMPLE_EPP_LABELS_DESC', 'Enables more intuitive EPP labels'),
-      'currentValue': get_value(DefaultSettings.ENABLE_SIMPLE_EPP_LABELS, True),
-      'statePath': DefaultSettings.ENABLE_SIMPLE_EPP_LABELS.value,
-      'disabled': {
-        'ifFalsy': [DefaultSettings.ENABLE_POWER_CONTROL.value],
-        'hideIfDisabled': True
-      }
-    }
-
-    options.append(simple_epp_labels)
 
   enable_automatic_cpu_management = {
     'name': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT', 'Enable Automatic CPU management'),
