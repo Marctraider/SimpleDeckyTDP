@@ -66,10 +66,10 @@ export const simplePowerGovernorLabels: { [optionName: string]: string } = {
 };
 
 export const simpleEppLabels: { [optionName: string]: string } = {
-  POWER_SAVE: "Prefer GPU",
-  BALANCE_POWER_SAVE: "Balance GPU",
-  BALANCE_PERFORMANCE: "Balance CPU",
-  PERFORM_ANCE: "Prefer CPU",
+  power: "Power Saving",
+  balance_power: "Balanced -- Saving",
+  balance_performance: "Balanced -- Performance",
+  performance: "Performance",
 };
 
 export type ScalingDriverOption =
