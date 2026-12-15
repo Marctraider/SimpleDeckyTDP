@@ -37,7 +37,6 @@ export enum AdvancedOptionsEnum {
   USE_PLATFORM_PROFILE = "platformProfile",
   ENABLE_CHARGE_LIMIT = "enableChargeLimit",
   CHARGE_LIMIT = "chargeLimit",
-  ENABLE_SIMPLE_EPP_LABELS = "enableSimpleEppLabels",
   ENABLE_MAX_TDP_OVERRIDE = "enableMaxTdpOverride",
 }
 
@@ -76,7 +75,6 @@ export const DesktopAdvancedOptions = [
   AdvancedOptionsEnum.ENABLE_AUTOMATIC_CPU_MANAGEMENT,
   AdvancedOptionsEnum.CHARGE_LIMIT,
   AdvancedOptionsEnum.ENABLE_CHARGE_LIMIT,
-  AdvancedOptionsEnum.ENABLE_SIMPLE_EPP_LABELS,
   LegionGoAdvancedOptions.CUSTOM_TDP_MODE,
   RogAllyAdvancedOptions.USE_PLATFORM_PROFILE,
   RogAllyAdvancedOptions.USE_WMI,
