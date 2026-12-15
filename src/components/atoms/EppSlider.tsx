@@ -10,14 +10,11 @@ import {
   ScalingDrivers,
   simpleEppLabels,
 } from "../../utils/constants";
-import { capitalize } from "lodash";
 import { FC } from "react";
 import { DeckySlider, NotchLabel } from "./DeckyFrontendLib";
-import { useAdvancedOption } from "../../hooks/useAdvanced";
-import { AdvancedOptionsEnum } from "../../backend/utils";
 import t from '../../i18n/i18n';
 
-const getOptions = (eppOptions: string[], simpleLabelsEnabled = false) => {
+const getOptions = (eppOptions: string[]) => {
   const idxToOption: { [key: number]: string } = {};
   const optionToIdx: { [key: string]: number } = {};
   const notchLabels: NotchLabel[] = [];
@@ -28,13 +25,7 @@ const getOptions = (eppOptions: string[], simpleLabelsEnabled = false) => {
       idxToOption[notchIdx] = option;
       optionToIdx[option] = notchIdx;
 
-      let label = EppOptions[option] as string;
-
-      if (simpleLabelsEnabled && simpleEppLabels[label]) {
-        label = simpleEppLabels[label];
-      } else {
-        label = capitalize(label.replace(/_/g, " "));
-      }
+      const label = simpleEppLabels[EppOptions[option] as string];
 
       notchLabels.push({
         notchIndex: notchIdx,
@@ -55,20 +46,13 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
   const { powerGovernor, epp } = useSelector(
     getPowerControlInfoSelector(scalingDriver)
   );
-  const simpleLabelsEnabled = useAdvancedOption(
-    AdvancedOptionsEnum.ENABLE_SIMPLE_EPP_LABELS
-  );
-
   const dispatch = useDispatch();
 
   if (!eppOptions || eppOptions?.length == 0) {
     return null;
   }
 
-  const { idxToOption, optionToIdx, notchLabels } = getOptions(
-    eppOptions,
-    simpleLabelsEnabled
-  );
+  const { idxToOption, optionToIdx, notchLabels } = getOptions(eppOptions);
 
   let handleSliderChange = (value: number) => {
     if (powerGovernor === "performance" && pstateStatus === "active") {
@@ -96,15 +80,9 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
     return null;
   }
 
-  let label = t('CPU_EPP_LABEL', 'CPU Energy Performance Preference');
-
-  if (simpleLabelsEnabled) {
-    label = t('CPU_EPP_SIMPLE_LABEL', 'Energy Performance Preference');
-  }
-
   return (
     <DeckySlider
-      label={label}
+      label={t("CPU_EPP_LABEL", "CPU Energy Performance Preference")}
       value={sliderValue}
       min={0}
       max={notchLabels.length - 1}
