@@ -1,5 +1,8 @@
 import os
+import pwd
 import re
+
+import decky_plugin
 
 DEFAULT_FPS_LIMIT = 60
 DEFAULT_FPS_LIMIT_METHOD = "late"
@@ -7,13 +10,59 @@ MANAGED_HEADER = "# Managed by SimpleDeckyTDP: FPS limiter"
 
 
 def get_config_path():
-  config_home = os.environ.get("XDG_CONFIG_HOME")
-  if not config_home:
-    home = os.path.expanduser("~")
-    if not home or home == "~":
-      raise RuntimeError("Could not determine the user's config directory")
-    config_home = os.path.join(home, ".config")
+  # CachyOS Handheld sets DECKY_USER_HOME because Decky plugins may run as
+  # root (this plugin declares the root flag), while MangoHud runs as the
+  # normal Steam user. Do not use expanduser("~") in that case: it is /root.
+  user_home = (
+    getattr(decky_plugin, "DECKY_USER_HOME", None)
+    or os.environ.get("DECKY_USER_HOME")
+  )
+
+  if user_home:
+    config_home = os.path.join(user_home, ".config")
+  else:
+    config_home = os.environ.get("XDG_CONFIG_HOME")
+    if not config_home:
+      home = os.path.expanduser("~")
+      if not home or home == "~":
+        raise RuntimeError("Could not determine the user's config directory")
+      config_home = os.path.join(home, ".config")
+
   return os.path.join(config_home, "MangoHud", "MangoHud.conf")
+
+
+def _target_user_owner():
+  # On CachyOS Handheld, DECKY_USER identifies the normal Steam user.
+  username = os.environ.get("DECKY_USER")
+  if not username or os.geteuid() != 0:
+    return None
+
+  try:
+    account = pwd.getpwnam(username)
+    return account.pw_uid, account.pw_gid
+  except KeyError:
+    return None
+
+
+def _ensure_directory(config_dir, owner):
+  missing_directories = []
+  current = config_dir
+
+  while current and not os.path.exists(current):
+    missing_directories.append(current)
+    parent = os.path.dirname(current)
+    if parent == current:
+      break
+    current = parent
+
+  os.makedirs(config_dir, exist_ok=True)
+
+  # Directories created by the root Decky process must remain usable by the
+  # normal handheld user and MangoHud.
+  if owner:
+    for directory in reversed(missing_directories):
+      os.chown(directory, owner[0], owner[1])
+      os.chmod(directory, 0o755)
 
 
 def _is_active_option(line, option):
@@ -36,13 +85,16 @@ def apply_profile(profile):
 
   config_path = get_config_path()
   config_dir = os.path.dirname(config_path)
-  os.makedirs(config_dir, exist_ok=True)
+  owner = _target_user_owner()
+  _ensure_directory(config_dir, owner)
 
   try:
     with open(config_path, "r", encoding="utf-8") as config_file:
       existing_content = config_file.read()
+    config_existed = True
   except FileNotFoundError:
     existing_content = ""
+    config_existed = False
 
   lines = existing_content.splitlines()
   preserved_lines = [
@@ -70,6 +122,13 @@ def apply_profile(profile):
     config_file.write(content)
     config_file.flush()
     os.fsync(config_file.fileno())
+
+  # Newly created files are owned by root when Decky runs with the root flag.
+  # Transfer ownership so the handheld user can still edit their MangoHud
+  # configuration normally. Existing files retain their original ownership.
+  if not config_existed and owner:
+    os.chown(config_path, owner[0], owner[1])
+    os.chmod(config_path, 0o644)
 
   return config_path
 
