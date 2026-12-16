@@ -10,6 +10,9 @@ import {
   setReduxTdp,
   setReduxSpptOffset,
   setReduxFpptOffset,
+  setFpsLimitEnabled,
+  setFpsLimit,
+  setFpsLimitMethod,
   updateAdvancedOption,
   updateInitialLoad,
   updatePollRate,
@@ -73,7 +76,10 @@ export const settingsMiddleware =
     if (
       action.type === setGpuMode.type ||
       action.type === setGpuFrequency.type ||
-      action.type === setFixedGpuFrequency.type
+      action.type === setFixedGpuFrequency.type ||
+      action.type === setFpsLimitEnabled.type ||
+      action.type === setFpsLimit.type ||
+      action.type === setFpsLimitMethod.type
     ) {
       debouncedPersistGpu({
         state,
