@@ -7,6 +7,7 @@ from cpu_utils import ScalingDrivers, set_tdp, set_cpb_boost, get_scaling_driver
 from gpu_utils import set_gpu_frequency_range
 import power_utils
 import charge_limit
+import mangohud
 
 SCALING_DRIVER = get_scaling_driver()
 
@@ -16,6 +17,11 @@ def set_values_for_game_id(game_id):
     set_values_for_tdp_profile(tdp_profile)
 
 def set_values_for_tdp_profile(tdp_profile, set_tdp = True, set_gpu = True, set_governor = True):
+  try:
+    mangohud.apply_profile(tdp_profile)
+  except Exception as e:
+    decky_plugin.logger.error(f'{__name__} failed to update MangoHud FPS config: {e}')
+
   charge_limit.initialize_charge_limit()
   if set_tdp:
     set_tdp_for_tdp_profile(tdp_profile)
