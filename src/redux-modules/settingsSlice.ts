@@ -63,6 +63,9 @@ export type TdpProfile = {
   fixedGpuFrequency?: number;
   gpuMode: GpuModes;
   powerControls: PowerControlsType;
+  fpsLimitEnabled?: boolean;
+  fpsLimit?: number;
+  fpsLimitMethod?: "early" | "late";
 };
 
 export type TdpProfiles = {
@@ -113,6 +116,9 @@ const initialState: SettingsState = {
       tdp: DEFAULT_START_TDP,
       spptOffset: 0,
       fpptOffset: 0,
+      fpsLimitEnabled: false,
+      fpsLimit: 60,
+      fpsLimitMethod: "late",
       cpuBoost: true,
       smt: true,
       gpuMode: GpuModes.BALANCE,
@@ -352,6 +358,21 @@ export const settingsSlice = createSlice({
       } else {
         set(state.tdpProfiles, `default.smt`, smt);
       }
+    },
+    setFpsLimitEnabled: (state, action: PayloadAction<boolean>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.fpsLimitEnabled`, action.payload);
+    },
+    setFpsLimit: (state, action: PayloadAction<number>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.fpsLimit`, action.payload);
+    },
+    setFpsLimitMethod: (
+      state,
+      action: PayloadAction<"early" | "late">,
+    ) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.fpsLimitMethod`, action.payload);
     },
     setEnableTdpProfiles: (state, action: PayloadAction<boolean>) => {
       state.enableTdpProfiles = action.payload;
