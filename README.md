@@ -321,3 +321,16 @@ Thanks to the following for making this plugin possible:
 - [ryzenadj](https://github.com/FlyGoat/RyzenAdj)
 
 As well as a big shoutout to SteamFork folks for troubleshooting and testing Intel support
+
+
+## MangoHud FPS limiting
+
+SimpleDeckyTDP can manage MangoHud's FPS limit using the active TDP profile. The FPS limiter enable state, target (1–144 FPS), and early/late method are saved with each profile, including separate AC and DC game profiles.
+
+MangoHud must already be injected into each game. For Steam, use the launch option:
+
+```text
+mangohud %command%
+```
+
+SimpleDeckyTDP updates the shared `$XDG_CONFIG_HOME/MangoHud/MangoHud.conf` file (normally `~/.config/MangoHud/MangoHud.conf`) when the active profile changes. Other MangoHud settings in that file are preserved. The global file is used unless a higher-priority per-application config exists; such a per-application config can override the FPS settings. This does not use Gamescope's FPS limiter.
