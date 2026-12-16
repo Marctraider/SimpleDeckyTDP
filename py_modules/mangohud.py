@@ -17,7 +17,7 @@ def get_config_path():
 
 
 def _is_active_option(line, option):
-  return re.match(r"^\\s*" + re.escape(option) + r"\\s*=", line) is not None
+  return re.match(r"^\s*" + re.escape(option) + r"\s*=", line) is not None
 
 
 def apply_profile(profile):
@@ -52,13 +52,13 @@ def apply_profile(profile):
     and line.strip() != MANAGED_HEADER
   ]
 
-  content = "\\n".join(preserved_lines).rstrip()
+  content = "\n".join(preserved_lines).rstrip()
   if content:
-    content += "\\n\\n"
+    content += "\n\n"
   content += (
-    f"{MANAGED_HEADER}\\n"
-    f"fps_limit={fps_limit}\\n"
-    f"fps_limit_method={method}\\n"
+    f"{MANAGED_HEADER}\n"
+    f"fps_limit={fps_limit}\n"
+    f"fps_limit_method={method}\n"
   )
 
   if content == existing_content:
