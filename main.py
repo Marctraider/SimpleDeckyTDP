@@ -15,6 +15,7 @@ import steam_info
 import device_utils
 from devices import lenovo
 import charge_limit
+import mangohud
 import i18n
 
 class Plugin:
@@ -287,6 +288,10 @@ class Plugin:
   async def _main(self):
     decky_plugin.logger.info("SimpleDeckyTDP Starting")
     migrations.check_ryzenadj_coall_support()
+    try:
+      mangohud.initialize()
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to initialize MangoHud FPS config: {e}')
     if charge_limit.supports_charge_limit():
       charge_limit.initialize_charge_limit()
 
