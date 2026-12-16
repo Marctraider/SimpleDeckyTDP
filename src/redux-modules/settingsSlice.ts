@@ -407,6 +407,9 @@ function bootstrapTdpProfile(
 ) {
   if (acPowerId && !state.tdpProfiles[acPowerId]) {
     const tdpProfile = getDefaultAcProfile(state, id);
+    // A newly created AC profile starts without an FPS cap. Keep the
+    // inherited target/method available in case the user enables it there.
+    tdpProfile.fpsLimitEnabled = false;
     state.tdpProfiles[acPowerId] = tdpProfile;
     return;
   }
