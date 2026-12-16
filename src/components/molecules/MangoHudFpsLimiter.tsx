@@ -1,0 +1,83 @@
+import { useDispatch, useSelector } from "react-redux";
+import {
+  activeTdpProfileSelector,
+  setFpsLimit,
+  setFpsLimitEnabled,
+  setFpsLimitMethod,
+} from "../../redux-modules/settingsSlice";
+import {
+  DeckyRow,
+  DeckySection,
+  DeckySlider,
+  DeckyToggle,
+  NotchLabel,
+} from "../atoms/DeckyFrontendLib";
+import t from "../../i18n/i18n";
+
+const methodLabels: NotchLabel[] = [
+  { notchIndex: 0, label: "Early", value: 0 },
+  { notchIndex: 1, label: "Late", value: 1 },
+];
+
+const MangoHudFpsLimiter = () => {
+  const dispatch = useDispatch();
+  const { tdpProfile } = useSelector(activeTdpProfileSelector);
+
+  const enabled = Boolean(tdpProfile?.fpsLimitEnabled ?? false);
+  const fpsLimit = Number(tdpProfile?.fpsLimit ?? 60);
+  const method = tdpProfile?.fpsLimitMethod === "early" ? "early" : "late";
+
+  return (
+    <DeckySection title={t("MANGOHUD_FPS_LIMIT_TITLE", "MangoHud FPS Limiter")}>
+      <DeckyRow>
+        <DeckyToggle
+          label={t("MANGOHUD_FPS_LIMIT_ENABLE", "Enable FPS limiter")}
+          checked={enabled}
+          onChange={(value: boolean) => dispatch(setFpsLimitEnabled(value))}
+          description={t(
+            "MANGOHUD_FPS_LIMIT_DESCRIPTION",
+            "Requires MangoHud to be injected into the game. Steam launch option: mangohud %command%. Uses the shared MangoHud config; a per-game config can override it.",
+          )}
+          highlightOnFocus
+        />
+      </DeckyRow>
+      {enabled && (
+        <>
+          <DeckyRow>
+            <DeckySlider
+              label={t("MANGOHUD_FPS_LIMIT_VALUE", "FPS limit")}
+              value={fpsLimit}
+              min={1}
+              max={144}
+              step={1}
+              valueSuffix=" FPS"
+              showValue
+              validValues="range"
+              bottomSeparator="none"
+              onChange={(value: number) => dispatch(setFpsLimit(value))}
+            />
+          </DeckyRow>
+          <DeckyRow>
+            <DeckySlider
+              label={t("MANGOHUD_FPS_LIMIT_METHOD", "Limiter method")}
+              value={method === "early" ? 0 : 1}
+              min={0}
+              max={1}
+              step={1}
+              notchCount={2}
+              notchLabels={methodLabels}
+              notchTicksVisible
+              showValue={false}
+              bottomSeparator="none"
+              onChange={(value: number) =>
+                dispatch(setFpsLimitMethod(value === 0 ? "early" : "late"))
+              }
+            />
+          </DeckyRow>
+        </>
+      )}
+    </DeckySection>
+  );
+};
+
+export default MangoHudFpsLimiter;
