@@ -289,7 +289,8 @@ class Plugin:
     decky_plugin.logger.info("SimpleDeckyTDP Starting")
     migrations.check_ryzenadj_coall_support()
     try:
-      mangohud.initialize()
+      mangohud_config_path = mangohud.initialize()
+      decky_plugin.logger.info(f'MangoHud FPS config initialized at {mangohud_config_path}')
     except Exception as e:
       decky_plugin.logger.error(f'{__name__} failed to initialize MangoHud FPS config: {e}')
     if charge_limit.supports_charge_limit():
