@@ -20,6 +20,10 @@ def get_config_path():
 
   if user_home:
     config_home = os.path.join(user_home, ".config")
+  elif os.geteuid() == 0:
+    # Never silently create /root/.config/MangoHud when the Steam user's home
+    # cannot be determined.
+    raise RuntimeError("Decky runs as root but DECKY_USER_HOME is unavailable")
   else:
     config_home = os.environ.get("XDG_CONFIG_HOME")
     if not config_home:
