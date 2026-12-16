@@ -740,6 +740,9 @@ export const {
   setReduxTdp,
   setReduxSpptOffset,
   setReduxFpptOffset,
+  setFpsLimitEnabled,
+  setFpsLimit,
+  setFpsLimitMethod,
   updateEpp,
   setAcPower,
 } = settingsSlice.actions;
