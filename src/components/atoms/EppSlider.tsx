@@ -25,7 +25,7 @@ const getOptions = (eppOptions: string[]) => {
       idxToOption[notchIdx] = option;
       optionToIdx[option] = notchIdx;
 
-      const label = simpleEppLabels[EppOptions[option] as string];
+      const label = simpleEppLabels[option] ?? option.replace(/_/g, " ");
 
       notchLabels.push({
         notchIndex: notchIdx,
