@@ -1,20 +1,41 @@
 # SimpleDeckyTDP
 
-[![](https://img.shields.io/github/downloads/aarron-lee/SimpleDeckyTDP/total.svg)](https://github.com/aarron-lee/SimpleDeckyTDP/releases)
+> [!CAUTION]
+> **DISCLAIMER — USE AT YOUR OWN RISK.** This fork has only been modified for use with a **Lenovo Legion Go 2 running CachyOS Handheld Edition**. The fork-specific changes have not been validated on other handhelds or Linux distributions. Existing upstream functionality may remain in the code, but using this fork outside the stated target setup is unsupported. You are responsible for testing it on your device.
 
-This is a Linux TDP Decky Plugin with support for AMD and experimental Intel support
+[![](https://img.shields.io/github/downloads/Marctraider/SimpleDeckyTDP/total.svg)](https://github.com/Marctraider/SimpleDeckyTDP/releases)
+
+A Linux TDP Decky plugin based on [aarron-lee/SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP), with fork-specific changes focused on the Lenovo Legion Go 2 running CachyOS Handheld Edition. The inherited project includes AMD support and experimental Intel support.
 
 ## What's different from the original?
 
-This fork keeps the usual SimpleDeckyTDP features, but adds a few Legion Go 2-specific improvements:
+This fork retains the existing SimpleDeckyTDP feature set while adding and adjusting functionality for the **Lenovo Legion Go 2 on CachyOS Handheld Edition**.
 
-- **Three separate power limits:** The original TDP slider now controls the main limit (SPL). Two extra sliders let you raise the short boost limit (SPPT) and the fast boost limit (FPPT) independently.
-- **Shows what the firmware actually accepted:** Under the sliders, the plugin reads the values back from Lenovo's firmware interface and displays the applied SPL, SPPT and FPPT limits. These are configured power limits, not a live reading of how many watts the CPU is using.
-- **Checks that changes were applied:** After changing the limits, the plugin reads them back to check that Lenovo's firmware accepted the new values. It only retries with a temporary switch away from the Custom profile and back if a direct write was ignored.
-- **Remembers settings per profile:** The two boost offsets are saved with the existing TDP profile. They can therefore differ between the default profile, individual games and separate AC-power profiles (when those profile options are enabled).
-- **Keeps working with polling and resume:** The existing background polling and sleep-resume handling also reapply the three Legion Go 2 limits.
+### Legion Go 2 power-limit controls
 
-These additions are for the **Lenovo Legion Go 2**. Other supported devices keep using their existing SimpleDeckyTDP control paths.
+- **Independent SPL, SPPT and FPPT limits:** The main TDP slider controls SPL. Separate boost-offset controls set SPPT and FPPT independently.
+- **Lenovo firmware interface:** Legion Go 2 power-limit writes use Lenovo's firmware WMI attributes instead of routing this device through RyzenAdj.
+- **Firmware-range validation:** Each limit is clamped to its firmware-declared range while preserving the required order: `SPL <= SPPT <= FPPT`.
+- **Read-back verification:** After a write, the plugin reads the values back from firmware and reports the applied SPL, SPPT and FPPT values, along with the active platform profile. These are configured limits, not live power-consumption readings.
+- **Conditional firmware retry:** The plugin first attempts a direct write in the Custom platform profile. It only switches temporarily to another available platform profile and back to Custom when firmware read-back indicates that a direct write was ignored.
+- **Profile persistence:** SPL, SPPT and FPPT settings are retained in the existing default, per-game and optional AC-power TDP profiles. The normal profile polling and resume handling reapply the active values.
+
+### Legion Go 2 CPU controls and defaults
+
+- Clean-install defaults initialize CPU boost and SMT as enabled, with the AMD P-State EPP configuration seeded to the `powersave` governor and `balance_performance` EPP.
+- The CPU governor slider and obsolete simple-EPP toggle were removed from the UI. The EPP slider presents explicit notch labels such as **Power Saving**, **Balanced -- Saving**, **Balanced -- Performance** and **Performance**.
+- CPU boost controls are shown while the Legion Go 2 firmware interface is initializing, rather than waiting for that initialization before displaying the controls.
+
+### MangoHud FPS limiter
+
+- The FPS limiter can be enabled or disabled per active TDP profile, with a target from **1 to 144 FPS** and MangoHud's **Early** or **Late** limiter method.
+- The method labels explain the trade-off: **Early (Frame pacing)** and **Late (Low latency)**.
+- FPS settings are stored with default, per-game and optional AC/DC profiles. A newly created AC profile starts with the FPS limiter disabled.
+- When the active profile changes, the plugin updates the shared MangoHud configuration. Disabling the limiter writes `fps_limit=0`; unrelated MangoHud options are preserved.
+- On CachyOS Handheld, the plugin resolves the Steam user's home directory through Decky's `DECKY_USER_HOME`, rather than accidentally writing the configuration under `/root` when the Decky plugin process runs as root. Newly created configuration directories and files are assigned usable ownership and permissions for the handheld user.
+- The plugin manages the FPS-limit entries only. MangoHud must already be installed and injected into the game process. Injection can be configured per game or globally by the system; this plugin does not install MangoHud, enable global injection, draw an overlay, or control Gamescope's own FPS limiter.
+
+
 
 
 - [What's different from the original?](#whats-different-from-the-original)
@@ -27,6 +48,7 @@ These additions are for the **Lenovo Legion Go 2**. Other supported devices keep
   - [SteamOS Installation](#steamos-installation)
   - [Manual Install](#manual-install)
 - [Manual Build](#manual-build)
+- [MangoHud FPS limiting](#mangohud-fps-limiting)
 - [Uninstall Instructions](#uninstall-instructions)
 - [Advanced Configuration](#advanced-configuration)
   - [Desktop App](#desktop-app)
@@ -61,11 +83,11 @@ These additions are for the **Lenovo Legion Go 2**. Other supported devices keep
 
 ## Compatibility
 
-Tested on SteamOS, ChimeraOS, NobaraOS, SteamFork, and Bazzite.
+The fork-specific changes are intended for and have been developed around a **Lenovo Legion Go 2 running CachyOS Handheld Edition**. This is the only target setup for these modifications; other handhelds and distributions have not been validated by this fork.
 
-Other distros not tested. Intel support is experimental and still a work in progress.
+The underlying SimpleDeckyTDP project has existing support for other devices and distributions, but that inherited support should not be taken as a claim that this fork's custom changes have been tested there. Use outside the stated target setup is at your own risk.
 
-Currently NOT compatible with Nvidia or other discrete GPU systems, this plugin is currently for APUs only
+The inherited plugin is designed for handheld APUs. It is currently **not compatible with Nvidia or other discrete-GPU systems**. Intel support remains experimental.
 
 ## Requirements
 
@@ -95,27 +117,15 @@ Decky Loader must already be installed.
 
 ### Quick Install / Update
 
-Run the following in terminal, then reboot. Note that this works both for installing or updating the plugin
+For this fork, use the installable ZIP generated by the repository's **Release** GitHub Actions workflow:
 
-```
-curl -L https://github.com/aarron-lee/SimpleDeckyTDP/raw/main/install.sh | sh
-```
+1. Open the repository's [Actions page](https://github.com/Marctraider/SimpleDeckyTDP/act### About the inherited install script
 
-### Install An Older Version
-
-Run the following in terminal, then reboot. Make sure to change the version number
-
-
-```bash
-# example: install v1.0.0
-curl -L https://github.com/aarron-lee/SimpleDeckyTDP/raw/main/install.sh | VERSION=v1.0.0 sh
-```
+The repository still contains the original upstream `install.sh`. That script downloads releases from `aarron-lee/SimpleDeckyTDP`, not builds from this fork. It therefore does **not** install the customized `Marctraider/SimpleDeckyTDP` branch. Use the GitHub Actions artifact instructions above to install this fork.
 
 ### Manual Install
 
-Download the latest release from the [releases page](https://github.com/aarron-lee/SimpleDeckyTDP/releases)
-
-Unzip the zip file, and move the `SimpleDeckyTDP` folder to your `$HOME/homebrew/plugins` directory
+Extract the inner `SimpleDeckyTDP.zip` from the workflow artifact as described above. Unzip that installable package, then move the resulting `SimpleDeckyTDP` folder to your `$HOME/homebrew/plugins` directory
 
 then run:
 
@@ -131,7 +141,7 @@ Dependencies:
 - fully functional ryzenadj
 
 ```bash
-git clone https://github.com/aarron-lee/SimpleDeckyTDP.git
+git clone --branch feature/mangohud-fps-limits https://github.com/Marctraider/SimpleDeckyTDP.git
 
 cd SimpleDeckyTDP
 
@@ -325,12 +335,30 @@ As well as a big shoutout to SteamFork folks for troubleshooting and testing Int
 
 ## MangoHud FPS limiting
 
-SimpleDeckyTDP can manage MangoHud's FPS limit using the active TDP profile. The FPS limiter enable state, target (1–144 FPS), and early/late method are saved with each profile, including separate AC and DC game profiles.
+SimpleDeckyTDP can manage MangoHud's FPS limiter using the currently active TDP profile. The enable state, target FPS (1–144) and limiter method are saved with the profile. This supports the default profile, per-game profiles and optional separate AC/DC profiles.
 
-MangoHud must already be injected into each game. For Steam, use the launch option:
+### Limiter methods
+
+- **Early (Frame pacing):** applies the limit earlier in the frame cycle, with the emphasis on consistent frame delivery and frame pacing.
+- **Late (Low latency):** applies the limit later in the frame cycle, with the emphasis on reducing input latency.
+
+These are two limiter timing strategies, not different maximum-FPS capabilities. Which feels best can depend on the game, frame rate and display setup.
+
+### MangoHud injection and configuration
+
+MangoHud must already be installed and injected into each game that should be limited. The usual per-game Steam launch option is:
 
 ```text
 mangohud %command%
 ```
 
-On CachyOS Handheld, SimpleDeckyTDP uses Decky's `DECKY_USER_HOME` to update the Steam user's shared `~/.config/MangoHud/MangoHud.conf` (currently `/home/deck/.config/MangoHud/MangoHud.conf` on the default install), rather than the root plugin process's home directory. On other systems it uses `XDG_CONFIG_HOME`, falling back to `~/.config`. The config file is created with access for the handheld user when necessary. The file is updated when the active profile changes. Other MangoHud settings in that file are preserved. The global file is used unless a higher-priority per-application config exists; such a per-application config can override the FPS settings. This does not use Gamescope's FPS limiter.
+A system-wide or per-game environment setup can also enable MangoHud injection. For a hidden limiter-only setup, MangoHud's display can be disabled separately (for example with `no_display` in the MangoHud configuration); the FPS limiter still requires the MangoHud layer to be loaded in the game's rendering process.
+
+The plugin does **not** install MangoHud, enable global injection, manage `MANGOHUD=1`, display an overlay, or modify Gamescope's independent FPS limiter. It writes the active profile's `fps_limit` and `fps_limit_method` values to the shared MangoHud configuration. When the limiter is disabled, it writes `fps_limit=0`.
+
+### Configuration-file handling on CachyOS Handheld
+
+On CachyOS Handheld, SimpleDeckyTDP uses Decky's `DECKY_USER_HOME` to resolve the Steam user's home directory for `~/.config/MangoHud/MangoHud.conf`. This avoids using `/root` when the Decky plugin runs with root privileges. If the plugin has to create the configuration directory or file, it assigns ownership and permissions so the regular handheld user and MangoHud can access it.
+
+The plugin preserves other existing MangoHud configuration lines and updates the same file in place so MangoHud can reload it. A higher-priority per-application MangoHud configuration can override settings from the shared configuration, so check for one if a profile's FPS limit does not take effect.
+
