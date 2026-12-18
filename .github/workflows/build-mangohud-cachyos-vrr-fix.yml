@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           pacman -Syu --noconfirm --needed \
-            appstream base-devel cmocka dbus fmt glfw glslang \
+            appstream base-devel cmocka dbus fmt git glfw glslang \
             hicolor-icon-theme libglvnd libx11 libxkbcommon libxrandr \
             meson ninja pkgconf python python-mako python-matplotlib \
             python-numpy vulkan-headers vulkan-icd-loader wayland
