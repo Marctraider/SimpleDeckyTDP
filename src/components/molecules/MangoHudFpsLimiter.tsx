@@ -15,8 +15,8 @@ import {
 import t from "../../i18n/i18n";
 
 const methodLabels: NotchLabel[] = [
-  { notchIndex: 0, label: "Early", value: 0 },
-  { notchIndex: 1, label: "Late", value: 1 },
+  { notchIndex: 0, label: "Early (Frame pacing)", value: 0 },
+  { notchIndex: 1, label: "Late (Low latency)", value: 1 },
 ];
 
 const MangoHudFpsLimiter = () => {
