@@ -1,0 +1,51 @@
+name: Build patched CachyOS MangoHud package
+
+on:
+  push:
+    branches:
+      - build/mangohud-0.8.4-vrr-fix
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Check out package recipe
+        uses: actions/checkout@v4
+
+      - name: Install build and runtime dependencies
+        shell: bash
+        run: |
+          pacman -Syu --noconfirm --needed \
+            appstream base-devel cmocka dbus fmt glfw glslang \
+            hicolor-icon-theme libglvnd libx11 libxkbcommon libxrandr \
+            meson ninja pkgconf python python-mako python-matplotlib \
+            python-numpy vulkan-headers vulkan-icd-loader wayland
+
+      - name: Build pacman package
+        shell: bash
+        run: |
+          # Mark the output as the CachyOS x86_64_v4 architecture. The build
+          # uses generic x86_64 code generation for portability; the target
+          # Legion Go 2 can run it natively.
+          sed -i 's/^CARCH=.*/CARCH="x86_64_v4"/' /etc/makepkg.conf
+
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+          runuser -u builder -- bash -lc \
+            "cd '$GITHUB_WORKSPACE/packaging/mangohud-cachyos-vrr-fix' && makepkg --noconfirm --cleanbuild --force"
+
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$GITHUB_WORKSPACE"/packaging/mangohud-cachyos-vrr-fix/*.pkg.tar.zst \
+            "$GITHUB_WORKSPACE/output/"
+          ls -lh "$GITHUB_WORKSPACE/output"
+
+      - name: Upload installable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MangoHud-CachyOS-x86_64_v4-VRR-fix
+          path: output/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 30
