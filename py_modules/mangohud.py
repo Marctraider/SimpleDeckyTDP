@@ -73,6 +73,12 @@ def _is_active_option(line, option):
   return re.match(r"^\s*" + re.escape(option) + r"\s*=", line) is not None
 
 
+def _is_active_flag(line, option):
+  # MangoHud options such as no_display are standalone flags, not key=value.
+  # Ignore an optional trailing comment, but leave commented-out settings alone.
+  return re.match(r"^\s*" + re.escape(option) + r"\s*(?:#.*)?$", line) is not None
+
+
 def apply_profile(profile):
   profile = profile or {}
   enabled = bool(profile.get("fpsLimitEnabled", False))
@@ -105,6 +111,7 @@ def apply_profile(profile):
     line for line in lines
     if not _is_active_option(line, "fps_limit")
     and not _is_active_option(line, "fps_limit_method")
+    and not _is_active_flag(line, "no_display")
     and line.strip() != MANAGED_HEADER
   ]
 
@@ -113,6 +120,7 @@ def apply_profile(profile):
     content += "\n\n"
   content += (
     f"{MANAGED_HEADER}\n"
+    "no_display\n"
     f"fps_limit={fps_limit}\n"
     f"fps_limit_method={method}\n"
   )
