@@ -1,5 +1,4 @@
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 92ed51f..0000000 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
 @@ -11,6 +11,7 @@
