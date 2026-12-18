@@ -31,9 +31,9 @@ This fork retains the existing SimpleDeckyTDP feature set while adding and adjus
 - The FPS limiter can be enabled or disabled per active TDP profile, with a target from **1 to 144 FPS** and MangoHud's **Early** or **Late** limiter method.
 - The method labels explain the trade-off: **Early (Frame pacing)** and **Late (Low latency)**.
 - FPS settings are stored with default, per-game and optional AC/DC profiles. A newly created AC profile starts with the FPS limiter disabled.
-- When the active profile changes, the plugin updates the shared MangoHud configuration. Disabling the limiter writes `fps_limit=0`; unrelated MangoHud options are preserved.
+- When the active profile changes, the plugin updates the shared MangoHud configuration. It ensures `no_display` is present so MangoHud remains injected for FPS limiting without showing its HUD. Disabling the limiter writes `fps_limit=0`; unrelated MangoHud options are preserved.
 - On CachyOS Handheld, the plugin resolves the Steam user's home directory through Decky's `DECKY_USER_HOME`, rather than accidentally writing the configuration under `/root` when the Decky plugin process runs as root. Newly created configuration directories and files are assigned usable ownership and permissions for the handheld user.
-- The plugin manages the FPS-limit entries only. MangoHud must already be installed and injected into the game process. Injection can be configured per game or globally by the system; this plugin does not install MangoHud, enable global injection, draw an overlay, or control Gamescope's own FPS limiter.
+- The plugin manages the `no_display`, `fps_limit` and `fps_limit_method` entries. `no_display` hides MangoHud's HUD by default while leaving its rendering layer active for FPS limiting. MangoHud must already be installed and injected into the game process. Injection can be configured per game or globally by the system; this plugin does not install MangoHud, enable global injection, draw an overlay, or control Gamescope's own FPS limiter.
 
 
 
@@ -358,9 +358,9 @@ MangoHud must already be installed and injected into each game that should be li
 mangohud %command%
 ```
 
-A system-wide or per-game environment setup can also enable MangoHud injection. For a hidden limiter-only setup, MangoHud's display can be disabled separately (for example with `no_display` in the MangoHud configuration); the FPS limiter still requires the MangoHud layer to be loaded in the game's rendering process.
+A system-wide or per-game environment setup can also enable MangoHud injection. SimpleDeckyTDP writes `no_display` to the shared MangoHud configuration automatically, keeping the HUD hidden while the FPS limiter remains active. The limiter still requires the MangoHud layer to be loaded in the game's rendering process.
 
-The plugin does **not** install MangoHud, enable global injection, manage `MANGOHUD=1`, display an overlay, or modify Gamescope's independent FPS limiter. It writes the active profile's `fps_limit` and `fps_limit_method` values to the shared MangoHud configuration. When the limiter is disabled, it writes `fps_limit=0`.
+The plugin does **not** install MangoHud, enable global injection, manage `MANGOHUD=1`, display an overlay, or modify Gamescope's independent FPS limiter. It writes `no_display` plus the active profile's `fps_limit` and `fps_limit_method` values to the shared MangoHud configuration. When the limiter is disabled, it writes `fps_limit=0`.
 
 ### Configuration-file handling on CachyOS Handheld
 
