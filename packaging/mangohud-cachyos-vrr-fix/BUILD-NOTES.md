@@ -1,0 +1,1 @@
+This directory builds a CachyOS x86_64_v4 pacman package for MangoHud 0.8.4 with upstream commit 2c1dc5283c045e9a7e424dc913fbafcdcc7e3be1 applied to mangoapp. The 32-bit lib32-mangohud package is not rebuilt or replaced.
