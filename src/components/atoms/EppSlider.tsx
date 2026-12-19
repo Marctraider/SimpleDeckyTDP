@@ -89,6 +89,9 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
       max={notchLabels.length - 1}
       step={1}
       notchCount={notchLabels.length}
+      // The labels are rendered once below at the smaller custom font size.
+      // An explicit empty list prevents SliderField from drawing a second set.
+      notchLabels={[]}
       notchTicksVisible
       showValue={false}
       bottomSeparator={"none"}
