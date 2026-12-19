@@ -81,7 +81,6 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
   }
 
   return (
-    <>
     <DeckySlider
       label={t("CPU_EPP_LABEL", "Energy Performance Preference")}
       value={sliderValue}
@@ -89,50 +88,12 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
       max={notchLabels.length - 1}
       step={1}
       notchCount={notchLabels.length}
-      // The labels are rendered once below at the smaller custom font size.
-      // An explicit empty list prevents SliderField from drawing a second set.
-      notchLabels={[]}
+      notchLabels={notchLabels}
       notchTicksVisible
       showValue={false}
       bottomSeparator={"none"}
       onChange={handleSliderChange}
     />
-    <div
-      style={{
-        position: "relative",
-        height: "14px",
-        margin: "-4px 12px 0",
-        overflow: "visible",
-      }}
-    >
-      {notchLabels.map(({ notchIndex, label }) => {
-        const lastIndex = notchLabels.length - 1;
-        const left = lastIndex > 0 ? (notchIndex / lastIndex) * 100 : 50;
-        const translateX =
-          notchIndex === 0
-            ? "translateX(0)"
-            : notchIndex === lastIndex
-              ? "translateX(-100%)"
-              : "translateX(-50%)";
-
-        return (
-          <span
-            key={notchIndex}
-            style={{
-              position: "absolute",
-              left: `${left}%`,
-              transform: translateX,
-              fontSize: "11px",
-              lineHeight: "12px",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {label}
-          </span>
-        );
-      })}
-    </div>
-    </>
   );
 };
 
