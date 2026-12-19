@@ -73,5 +73,9 @@
   "ADVANCED_ASUS_EXTREME_POWERSAVE": "Asus 익스트림 절전 모드 활성화",
   "ADVANCED_ASUS_EXTREME_POWERSAVE_DESC": "절전 모드 중 전력 소비를 줄입니다. 경고, 업데이트된 MCU 펌웨어와 업데이트된 Asus-Linux 커널 모듈이 필요합니다",
   "ADVANCED_ASUS_USE_WMI": "TDP에 Asus WMI 사용",
-  "ADVANCED_ASUS_USE_WMI_DESC": "ryzenadj 대신 Asus WMI 호출 사용"
+  "ADVANCED_ASUS_USE_WMI_DESC": "ryzenadj 대신 Asus WMI 호출 사용",
+  "CPU_EPP_CURRENT_LABEL": "현재 EPP",
+  "CPU_EPP_READING": "읽는 중...",
+  "CPU_EPP_UNAVAILABLE": "사용할 수 없음",
+  "CPU_EPP_MIXED": "CPU 코어별 값이 다릅니다"
 }

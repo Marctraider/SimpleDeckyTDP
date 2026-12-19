@@ -107,6 +107,32 @@ def get_available_governor_options():
 
   return []
 
+def get_current_epp():
+  epp_paths = cpu_utils.get_epp_paths()
+  if not epp_paths:
+    return None
+
+  values = []
+  for path in epp_paths:
+    try:
+      with open(path, 'r') as file:
+        value = file.read().strip()
+      if not value:
+        return None
+      values.append(value)
+    except Exception:
+      # Do not report a partial core reading as the CPU-wide value.
+      return None
+
+  if not values:
+    return None
+
+  if len(set(values)) > 1:
+    return 'mixed'
+
+  return values[0]
+
+
 def set_epp(epp_option):
   try:
     if epp_option not in get_available_epp_options():

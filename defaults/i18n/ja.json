@@ -73,5 +73,9 @@
   "ADVANCED_ASUS_EXTREME_POWERSAVE": "Asusエクストリーム省電力モードを有効化",
   "ADVANCED_ASUS_EXTREME_POWERSAVE_DESC": "スリープモード中の電力消費を削減します。警告、更新されたMCUファームウェアと更新されたAsus-Linuxカーネルモジュールが必要です",
   "ADVANCED_ASUS_USE_WMI": "TDPにAsus WMIを使用",
-  "ADVANCED_ASUS_USE_WMI_DESC": "ryzenadj の代わりにAsus WMI呼び出しを使用"
+  "ADVANCED_ASUS_USE_WMI_DESC": "ryzenadj の代わりにAsus WMI呼び出しを使用",
+  "CPU_EPP_CURRENT_LABEL": "現在のEPP",
+  "CPU_EPP_READING": "読み取り中...",
+  "CPU_EPP_UNAVAILABLE": "取得できません",
+  "CPU_EPP_MIXED": "CPUコア間で値が異なります"
 }

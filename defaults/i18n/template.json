@@ -73,5 +73,9 @@
   "ADVANCED_ASUS_EXTREME_POWERSAVE": "Enable Asus Extreme Powersave Mode",
   "ADVANCED_ASUS_EXTREME_POWERSAVE_DESC": "Reduces power consumption during sleep. Warning, requires updated MCU firmware and updated Asus-Linux kernel module",
   "ADVANCED_ASUS_USE_WMI": "Use Asus WMI for TDP",
-  "ADVANCED_ASUS_USE_WMI_DESC": "Use Asus WMI calls instead of ryzenadj"
+  "ADVANCED_ASUS_USE_WMI_DESC": "Use Asus WMI calls instead of ryzenadj",
+  "CPU_EPP_CURRENT_LABEL": "Current EPP",
+  "CPU_EPP_READING": "Reading...",
+  "CPU_EPP_UNAVAILABLE": "Unavailable",
+  "CPU_EPP_MIXED": "Mixed across CPU cores"
 }

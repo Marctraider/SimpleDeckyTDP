@@ -52,6 +52,14 @@ class Plugin:
       decky_plugin.logger.error(f'{__name__} get_power_control_info {e}')
     return response
 
+  async def get_current_epp(self):
+    try:
+      with plugin_timeout.time_limit(2):
+        return power_utils.get_current_epp()
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} get_current_epp {e}')
+      return None
+
   async def get_settings(self):
     try:
       settings = get_saved_settings()

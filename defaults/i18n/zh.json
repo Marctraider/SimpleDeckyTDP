@@ -73,5 +73,9 @@
   "ADVANCED_ASUS_EXTREME_POWERSAVE": "启用华硕极限省电模式",
   "ADVANCED_ASUS_EXTREME_POWERSAVE_DESC": "降低睡眠期间功耗。警告：需要更新 MCU 固件和 Asus-Linux 内核模块",
   "ADVANCED_ASUS_USE_WMI": "使用华硕 WMI 控制 TDP",
-  "ADVANCED_ASUS_USE_WMI_DESC": "使用华硕 WMI 调用替代 ryzenadj"
+  "ADVANCED_ASUS_USE_WMI_DESC": "使用华硕 WMI 调用替代 ryzenadj",
+  "CPU_EPP_CURRENT_LABEL": "当前 EPP",
+  "CPU_EPP_READING": "正在读取...",
+  "CPU_EPP_UNAVAILABLE": "不可用",
+  "CPU_EPP_MIXED": "CPU 核心间的值不一致"
 }
