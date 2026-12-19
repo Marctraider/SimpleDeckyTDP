@@ -271,8 +271,3 @@ class Plugin:
     decky_plugin.logger.info("SimpleDeckyTDP Uninstalling")
     pass
 
-  # Migrations that should be performed before entering `_main()`.
-  async def _migration(self):
-    decky_plugin.logger.info("Migrating")
-
-    # migrations.migrate_gpu_mode()
