@@ -78,5 +78,5 @@
   "CPU_EPP_READING": "읽는 중...",
   "CPU_EPP_UNAVAILABLE": "사용할 수 없음",
   "CPU_EPP_MIXED": "CPU 코어별 값이 다릅니다",
-  "MANGOHUD_FPS_LIMIT_DESCRIPTION": "Steam 실행 옵션에 다음 항목이 필요합니다: MANGOHUD=1 MANGOHUD_CONFIGFILE=\"$HOME/.config/MangoHud/MangoHud.conf\" %command%. $HOME은 현재 Steam 사용자 홈 디렉터리로 확장됩니다."
+  "MANGOHUD_FPS_LIMIT_DESCRIPTION": "游戏启动环境必须包含 MANGOHUD=1 和 MANGOHUD_CONFIGFILE=/home/username/.config/MangoHud/MangoHud.conf。请将 username 替换为 Steam 用户主目录名称。"
 }
