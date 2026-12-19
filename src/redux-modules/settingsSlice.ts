@@ -163,7 +163,7 @@ export const settingsSlice = createSlice({
       set(state.tdpProfiles, `${profileId}.fpptOffset`, action.payload);
     },
     updateMinTdp: (state, action: PayloadAction<number>) => {
-      state.minTdp = Math.max(MIN_TDP_RANGE, action.payload);
+      state.minTdp = action.payload;
     },
     updateMaxTdp: (state, action: PayloadAction<number>) => {
       state.maxTdp = action.payload;
@@ -238,23 +238,13 @@ export const settingsSlice = createSlice({
       state.cpuVendor = cpuVendor;
       state.systemLanguage = systemLanguage;
       state.supportsCustomAcPowerManagement = supportsCustomAcPowerManagement;
-      const loadedMinTdp = action.payload.minTdp;
-      state.minTdp =
-        typeof loadedMinTdp === "number" && Number.isFinite(loadedMinTdp)
-          ? Math.max(MIN_TDP_RANGE, loadedMinTdp)
-          : MIN_TDP_RANGE;
+      state.minTdp = action.payload.minTdp || MIN_TDP_RANGE;
       state.maxTdp = action.payload.maxTdp || DEFAULT_MAX_TDP_FALLBACK;
       state.enableTdpProfiles = action.payload.enableTdpProfiles || false;
       state.pollRate = action.payload.pollRate || DEFAULT_POLL_RATE;
       if (action.payload.tdpProfiles) {
         merge(state.tdpProfiles, action.payload.tdpProfiles);
       }
-      // Enforce the new 4 W floor for profiles saved by older plugin versions.
-      Object.values(state.tdpProfiles).forEach((profile) => {
-        if (typeof profile.tdp === "number") {
-          profile.tdp = Math.max(MIN_TDP_RANGE, profile.tdp);
-        }
-      });
       if (pluginVersionNum) {
         state.pluginVersionNum = pluginVersionNum;
       }
