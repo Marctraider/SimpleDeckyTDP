@@ -23,8 +23,6 @@ export enum AdvancedOptionsEnum {
   ENABLE_TDP_CONTROL = "enableTdpControl",
   ENABLE_GPU_CONTROL = "enableGpuControl",
   ENABLE_APU_SLOW_LIMIT = "enableApuSlowLimit",
-  ENABLE_RYZENADJ_UNDERVOLT = "enableRyzenadjUndervolt",
-  RYZENADJ_UNDERVOLT = "ryzenadjUndervolt",
   ENABLE_POWER_CONTROL = "enablePowercontrol",
   ENABLE_BACKGROUND_POLLING = "enableBackgroundPolling",
   ENABLE_AUTOMATIC_CPU_MANAGEMENT = "enableAutomaticEppManagement",
@@ -32,8 +30,6 @@ export enum AdvancedOptionsEnum {
   MAX_TDP_ON_GAME_PROFILE_CHANGE = "maxTdpOnGameProfileChange",
   AC_POWER_PROFILES = "acPowerProfiles",
   MAX_TDP_ON_AC_POWER = "maxTdpOnAcPower",
-  FORCE_DISABLE_TDP_ON_RESUME = "forceDisableTdpOnResume",
-  FORCE_DISABLE_SUSPEND_ACTIONS = "forceDisableSuspendActions",
   USE_PLATFORM_PROFILE = "platformProfile",
   ENABLE_CHARGE_LIMIT = "enableChargeLimit",
   CHARGE_LIMIT = "chargeLimit",
@@ -51,10 +47,6 @@ export enum RogAllyAdvancedOptions {
   USE_EXTREME_POWERSAVE = "useExtremePowersave",
 }
 
-export enum LegionGoAdvancedOptions {
-  CUSTOM_TDP_MODE = "lenovoCustomTdpMode",
-}
-
 export enum SteamDeckAdvancedOptions {
   DECK_CUSTOM_TDP_LIMITS = "deckCustomTdpLimits",
   DECK_CUSTOM_GPU_MAX_ENABLED = "deckCustomGpuMaxEnabled",
@@ -66,16 +58,11 @@ export const DesktopAdvancedOptions = [
   AdvancedOptionsEnum.ENABLE_GPU_CONTROL,
   AdvancedOptionsEnum.ENABLE_APU_SLOW_LIMIT,
   AdvancedOptionsEnum.ENABLE_POWER_CONTROL,
-  AdvancedOptionsEnum.ENABLE_RYZENADJ_UNDERVOLT,
-  AdvancedOptionsEnum.RYZENADJ_UNDERVOLT,
   AdvancedOptionsEnum.AC_POWER_PROFILES,
-  AdvancedOptionsEnum.FORCE_DISABLE_TDP_ON_RESUME,
-  AdvancedOptionsEnum.FORCE_DISABLE_SUSPEND_ACTIONS,
   AdvancedOptionsEnum.ENABLE_BACKGROUND_POLLING,
   AdvancedOptionsEnum.ENABLE_AUTOMATIC_CPU_MANAGEMENT,
   AdvancedOptionsEnum.CHARGE_LIMIT,
   AdvancedOptionsEnum.ENABLE_CHARGE_LIMIT,
-  LegionGoAdvancedOptions.CUSTOM_TDP_MODE,
   RogAllyAdvancedOptions.USE_PLATFORM_PROFILE,
   RogAllyAdvancedOptions.USE_WMI,
   RogAllyAdvancedOptions.USE_EXTREME_POWERSAVE,
@@ -101,8 +88,6 @@ export enum ServerAPIMethods {
   POLL_TDP = "poll_tdp",
   PERSIST_TDP = "persist_tdp",
   PERSIST_GPU = "persist_gpu",
-  PERSIST_SMT = "persist_smt",
-  ON_SUSPEND = "on_suspend",
   ON_RESUME = "on_resume",
   OTA_UPDATE = "ota_update",
   PERSIST_CPU_BOOST = "persist_cpu_boost",
@@ -116,7 +101,6 @@ export enum ServerAPIMethods {
   SET_MAX_TDP = "set_max_tdp",
   GET_LATEST_VERSION_NUM = "get_latest_version_num",
   RESET_SETTINGS = "reset_settings",
-  CHECK_RYZENADJ_COALL = "check_ryzenadj_coall",
 }
 
 export const getSettings = callable<[], unknown>(ServerAPIMethods.GET_SETTINGS);
@@ -145,7 +129,6 @@ export const setSetting = ({
 
   return call(ServerAPIMethods.SET_SETTING, name, value);
 };
-export const onSuspend = callable(ServerAPIMethods.ON_SUSPEND);
 export const onResume = callable(ServerAPIMethods.ON_RESUME);
 
 export const setPollTdp = ({ currentGameId }: { currentGameId: string }) => {
@@ -193,10 +176,6 @@ export const getLatestVersionNum = callable(
 export const otaUpdate = callable(ServerAPIMethods.OTA_UPDATE);
 
 export const resetSettings = callable(ServerAPIMethods.RESET_SETTINGS);
-
-export const checkRyzenadjCoall = callable(
-  ServerAPIMethods.CHECK_RYZENADJ_COALL,
-);
 
 export const getPowerControlInfo = callable<[], PowerControlInfo>(
   ServerAPIMethods.GET_POWER_CONTROL_INFO,
@@ -288,23 +267,6 @@ export const persistGpu = ({
     [minGpuFrequency: number, maxGpuFrequency: number, gameId: string],
     void
   >(ServerAPIMethods.PERSIST_GPU, minGpuFrequency, maxGpuFrequency, gameId);
-};
-
-export const persistSmt = ({
-  smt,
-  gameId,
-}: {
-  smt: boolean;
-  gameId: string;
-}) => {
-  if (IS_DESKTOP) {
-    return call(ServerAPIMethods.PERSIST_SMT, {
-      smt,
-      gameId,
-    });
-  }
-
-  return call(ServerAPIMethods.PERSIST_SMT, smt, gameId);
 };
 
 export const persistCpuBoost = ({

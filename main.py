@@ -1,7 +1,6 @@
 import ac_power
 import decky_plugin
 import plugin_update
-import time
 import plugin_timeout
 import advanced_options
 import power_utils
@@ -10,7 +9,6 @@ import os
 from plugin_settings import merge_tdp_profiles, get_saved_settings, get_tdp_profile, get_active_tdp_profile, per_game_profiles_enabled, set_setting as persist_setting
 from gpu_utils import get_gpu_frequency_range
 import plugin_utils
-import migrations
 import steam_info
 import device_utils
 from devices import lenovo
@@ -44,7 +42,6 @@ class Plugin:
           response['pstateStatus'] = 'active'
 
         response['deviceName'] = device_utils.get_device_name()
-        response['supportsSmt'] = cpu_utils.supports_smt()
         response['scalingDriver'] = cpu_utils.get_scaling_driver()
         response['supportsCpuBoost'] = cpu_utils.supports_cpu_boost()
         response['powerControlsEnabled'] = power_utils.power_controls_enabled()
@@ -65,7 +62,6 @@ class Plugin:
         merge_tdp_profiles({
           'default': {
             'cpuBoost': True,
-            'smt': True,
             'powerControls': {
               'amd-pstate-epp': {
                 'powerGovernor': 'powersave',
@@ -169,27 +165,6 @@ class Plugin:
     if tdp_profile and scaling_driver and epp:
       plugin_utils.set_epp_for_tdp_profile(tdp_profile)
 
-  async def persist_smt(self, smt, gameId):
-      tdp_profiles = {
-          f'{gameId}': {
-              'smt': smt
-          }
-      }
-      merge_tdp_profiles(tdp_profiles)
-
-      tdp_profile = get_tdp_profile(gameId)
-
-      cpu_utils.set_smt(smt)
-      time.sleep(0.3)
-      plugin_utils.set_power_governor_for_tdp_profile(tdp_profile)
-      plugin_utils.set_cpu_boost_for_tdp_profile(tdp_profile)
-
-
-  async def on_suspend(self):
-    decky_plugin.logger.info(f'main#on_suspend started')
-    cpu_utils.set_smt(True)
-    decky_plugin.logger.info(f'main#on_suspend complete')
-
   async def on_resume(self):
     decky_plugin.logger.info(f'main#on_resume started')
     if device_utils.is_legion_go():
@@ -263,14 +238,6 @@ class Plugin:
     except Exception as e:
       decky_plugin.logger.error(e)
 
-  async def check_ryzenadj_coall(self):
-    try:
-      with plugin_timeout.time_limit(15):
-        migrations.check_ryzenadj_coall_support(force_check=True)
-        return plugin_update.restart_decky_loader()
-    except Exception as e:
-      decky_plugin.logger.error(e)
-
   async def supports_custom_ac_power_management(self):
     return ac_power.supports_custom_ac_power_management()
 
@@ -287,7 +254,6 @@ class Plugin:
   # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
   async def _main(self):
     decky_plugin.logger.info("SimpleDeckyTDP Starting")
-    migrations.check_ryzenadj_coall_support()
     try:
       mangohud_config_path = mangohud.initialize()
       decky_plugin.logger.info(f'MangoHud FPS config initialized at {mangohud_config_path}')
@@ -309,5 +275,4 @@ class Plugin:
   async def _migration(self):
     decky_plugin.logger.info("Migrating")
 
-    # migrations.migrate_smt()
     # migrations.migrate_gpu_mode()

@@ -10,8 +10,7 @@ import { AdvancedOptionsEnum } from "../../backend/utils";
 import { useEffect } from "react";
 import { selectPowerControlInfo } from "../../redux-modules/uiSlice";
 
-import { useSmt } from "../../hooks/useSmt";
-import { DeckyRow, DeckySection, DeckyToggle } from "../atoms/DeckyFrontendLib";
+import { DeckyRow, DeckySection } from "../atoms/DeckyFrontendLib";
 import { useFetchPowerControlInfo } from "../../hooks/useFetchPowerControlInfo";
 import t from '../../i18n/i18n';
 
@@ -25,7 +24,6 @@ const PowerControl = () => {
   const powerControlInfo = useSelector(selectPowerControlInfo);
   const powerControlsEnabled = usePowerControlsEnabled();
   const fetchPowerControlInfo = useFetchPowerControlInfo();
-  const { smt, setSmt } = useSmt();
 
   const { powerGovernor, epp } = useSelector(
     getPowerControlInfoSelector(powerControlInfo?.scalingDriver)
@@ -46,18 +44,6 @@ const PowerControl = () => {
   return (
     <DeckySection title={t('CPU_CONTROLS_TITLE', 'CPU Controls')}>
       {powerControlInfo.supportsCpuBoost && <CpuFeatureToggles />}
-      {powerControlInfo.supportsSmt && (
-        <DeckyRow>
-          <DeckyToggle
-            label={t('CPU_CONTROLS_ENABLE_SMT', 'Enable SMT')}
-            checked={smt}
-            onChange={(enabled: boolean) => {
-              setSmt(enabled);
-            }}
-            highlightOnFocus
-          />
-        </DeckyRow>
-      )}
       <DeckyRow>
         <ErrorBoundary title="Epp Dropdown">
           <EppSlider powerControlInfo={powerControlInfo} />

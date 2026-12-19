@@ -3,7 +3,6 @@ import {
   getLatestVersionNum,
   otaUpdate,
   resetSettings,
-  checkRyzenadjCoall,
 } from "../../backend/utils";
 import { useSelector } from "react-redux";
 import {
@@ -18,7 +17,6 @@ import {
   DeckySection,
 } from "../atoms/DeckyFrontendLib";
 import useDeviceName from "../../hooks/useDeviceName";
-import useIsIntel from "../../hooks/useIsIntel";
 import t from "../../i18n/i18n";
 import ArrowToggleButton from "../atoms/ArrowToggleButton";
 
@@ -26,13 +24,11 @@ const OtaUpdates = () => {
   const [latestVersionNum, setLatestVersionNum] = useState("");
   const [updateInProgress, setUpdateInProgress] = useState(false);
   const [resetSettingsInProgress, setResetSettingsInProgress] = useState(false);
-  const [checkAmdUndervolt, setCheckAmdUndervolt] = useState(false);
 
   const installedVersionNum = useSelector(getInstalledVersionNumSelector);
   const systemLang = useSelector(getSystemLangSelector);
   const scalingDriver = useSelector(selectScalingDriver);
   const deviceName = useDeviceName();
-  const isIntel = useIsIntel();
 
   const isUpdated =
     installedVersionNum === latestVersionNum && Boolean(latestVersionNum);
@@ -170,44 +166,6 @@ const OtaUpdates = () => {
                 {updateInProgress
                   ? t("SYSTEM_INFO_UPDATING", "Updating...")
                   : buttonText}
-              </DeckyButton>
-            </DeckyRow>
-          </>
-        )}
-        {!isIntel && (
-          <>
-            <DeckyRow>
-              <DeckyField
-                label={t(
-                  "SYSTEM_INFO_DETECT_AMD_UNDERVOLT",
-                  "Detect AMD undervolt",
-                )}
-                bottomSeparator="none"
-              >
-                {t(
-                  "SYSTEM_INFO_DETECT_AMD_UNDERVOLT_DESC",
-                  "Check if your device supports ryzenadj-based CPU undervolting. If it does, you should see a toggle appear in the advanced options. This will reboot Steam.",
-                )}
-              </DeckyField>
-            </DeckyRow>
-            <DeckyRow>
-              <DeckyButton
-                onClick={async () => {
-                  setCheckAmdUndervolt(true);
-                  await checkRyzenadjCoall();
-                  setCheckAmdUndervolt(false);
-                }}
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
-                layout={"below"}
-              >
-                {checkAmdUndervolt
-                  ? t("SYSTEM_INFO_UPDATING", "Updating...")
-                  : t("SYSTEM_INFO_CHECK_AMD_UNDERVOLT", "Check AMD undervolt")}
               </DeckyButton>
             </DeckyRow>
           </>

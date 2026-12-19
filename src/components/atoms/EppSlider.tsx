@@ -81,19 +81,55 @@ const EppSlider: FC<{ powerControlInfo: PowerControlInfo }> = ({
   }
 
   return (
+    <>
     <DeckySlider
-      label={t("CPU_EPP_LABEL", "CPU Energy Performance Preference")}
+      label={t("CPU_EPP_LABEL", "Energy Performance Preference")}
       value={sliderValue}
       min={0}
       max={notchLabels.length - 1}
       step={1}
       notchCount={notchLabels.length}
-      notchLabels={notchLabels}
       notchTicksVisible
       showValue={false}
       bottomSeparator={"none"}
       onChange={handleSliderChange}
     />
+    <div
+      style={{
+        position: "relative",
+        height: "14px",
+        margin: "-4px 12px 0",
+        overflow: "visible",
+      }}
+    >
+      {notchLabels.map(({ notchIndex, label }) => {
+        const lastIndex = notchLabels.length - 1;
+        const left = lastIndex > 0 ? (notchIndex / lastIndex) * 100 : 50;
+        const translateX =
+          notchIndex === 0
+            ? "translateX(0)"
+            : notchIndex === lastIndex
+              ? "translateX(-100%)"
+              : "translateX(-50%)";
+
+        return (
+          <span
+            key={notchIndex}
+            style={{
+              position: "absolute",
+              left: `${left}%`,
+              transform: translateX,
+              fontSize: "11px",
+              lineHeight: "12px",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {label}
+          </span>
+        );
+      })}
+    </div>
+    </>
   );
 };
 

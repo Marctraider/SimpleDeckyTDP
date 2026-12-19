@@ -15,7 +15,7 @@ import {
   setCurrentGameInfo,
   setReduxTdp,
 } from "./redux-modules/settingsSlice";
-import { resumeAction, suspendAction } from "./redux-modules/extraActions";
+import { resumeAction } from "./redux-modules/extraActions";
 import {
   AdvancedOptionsEnum,
   getCurrentAcPowerStatus,
@@ -100,62 +100,6 @@ function handleTempMaxTdpProfile(compareId: string, advanced: Record<string, unk
   }
 }
 
-const onSuspend = () => {
-  const state = store.getState();
-
-  const { advancedState } = getAdvancedOptionsInfoSelector(state);
-
-  if (!advancedState[AdvancedOptionsEnum.FORCE_DISABLE_SUSPEND_ACTIONS]) {
-    store.dispatch(suspendAction());
-  }
-};
-
-export const suspendEventListener = () => {
-  try {
-    const unregister =
-      SteamClient.System.RegisterForOnSuspendRequest(onSuspend).unregister;
-    return unregister;
-  } catch (e) {
-    console.log(e);
-  }
-
-  // try mobx suspend observable
-  try {
-    const suspendObservable = getSuspendResumeObservable();
-
-    if (suspendObservable) {
-      const unregister = suspendObservable.observe_((change) => {
-        // Note: If newValue is TRUE then it's suspending, otherwise it's resuming.
-        const { newValue } = change;
-
-        logInfo({ info: `mobX suspend triggered with ${newValue}` });
-
-        if (!newValue) {
-          return;
-        }
-
-        onSuspend();
-      });
-      if (unregister) return unregister;
-    }
-  } catch (e) {
-    console.error(e);
-  }
-
-  // fallback to a different path for suspend if SteamClient.System option not available
-  try {
-    const unregisterOnSuspend =
-      SteamClient.User.RegisterForPrepareForSystemSuspendProgress(
-        onSuspend,
-      ).unregister;
-    return unregisterOnSuspend;
-  } catch (e) {
-    console.error(e);
-  }
-
-  return undefined;
-};
-
 const onResume = async () => {
   try {
     await backendOnResume();
@@ -168,10 +112,6 @@ const onResume = async () => {
 
     const { advancedState } = getAdvancedOptionsInfoSelector(state);
 
-    if (advancedState[AdvancedOptionsEnum.FORCE_DISABLE_TDP_ON_RESUME]) {
-      return;
-    }
-
     if (advancedState[AdvancedOptionsEnum.MAX_TDP_ON_RESUME]) {
       clearPollingInterval();
       setMaxTdp();
@@ -183,10 +123,6 @@ const onResume = async () => {
   const state = store.getState();
 
   const { advancedState } = getAdvancedOptionsInfoSelector(state);
-
-  if (advancedState[AdvancedOptionsEnum.FORCE_DISABLE_TDP_ON_RESUME]) {
-    return;
-  }
 
   let resumeDelay = RESUME_TDP_RESTORE_DELAY_MS;
 

@@ -1,10 +1,9 @@
 import os
 import decky_plugin
-from plugin_settings import get_nested_setting, get_saved_settings
+from plugin_settings import get_nested_setting
 from enum import Enum
-from devices import rog_ally, lenovo
+from devices import rog_ally
 import device_utils
-import ryzenadj
 import charge_limit
 
 from i18n import t
@@ -19,8 +18,6 @@ class DefaultSettings(Enum):
   ENABLE_TDP_CONTROL = 'enableTdpControl'
   ENABLE_GPU_CONTROL = 'enableGpuControl'
   ENABLE_APU_SLOW_LIMIT = 'enableApuSlowLimit'
-  ENABLE_RYZENADJ_UNDERVOLT = 'enableRyzenadjUndervolt'
-  RYZENADJ_UNDERVOLT = 'ryzenadjUndervolt'
   ENABLE_POWER_CONTROL = 'enablePowercontrol'
   ENABLE_BACKGROUND_POLLING = 'enableBackgroundPolling'
   ENABLE_AUTOMATIC_CPU_MANAGEMENT = 'enableAutomaticEppManagement'
@@ -28,8 +25,6 @@ class DefaultSettings(Enum):
   MAX_TDP_ON_GAME_PROFILE_CHANGE = 'maxTdpOnGameProfileChange'
   AC_POWER_PROFILES = 'acPowerProfiles'
   MAX_TDP_ON_AC_POWER = 'maxTdpOnAcPower'
-  FORCE_DISABLE_TDP_ON_RESUME = 'forceDisableTdpOnResume'
-  FORCE_DISABLE_SUSPEND_ACTIONS = 'forceDisableSuspendActions'
   ENABLE_CHARGE_LIMIT = 'enableChargeLimit'
   CHARGE_LIMIT = 'chargeLimit'
   ENABLE_MAX_TDP_OVERRIDE = 'enableMaxTdpOverride'
@@ -102,7 +97,7 @@ def get_default_options():
     'name': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS', 'Enable manual CPU Controls'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': True,
-    'description': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS_DESC', 'Enables manual CPU boost, SMT, and EPP controls'),
+    'description': t('ADVANCED_ENABLE_MANUAL_CPU_CONTROLS_DESC', 'Enables manual CPU boost, power governor, and EPP controls'),
     'currentValue': get_value(DefaultSettings.ENABLE_POWER_CONTROL, True),
     'statePath': DefaultSettings.ENABLE_POWER_CONTROL.value
   }
@@ -114,7 +109,7 @@ def get_default_options():
     'name': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT', 'Enable Automatic CPU management'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': False,
-    'description': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT_DESC', 'Enables automatic management of CPU Boost, EPP, and SMT'),
+    'description': t('ADVANCED_ENABLE_AUTO_CPU_MANAGEMENT_DESC', 'Enables automatic management of CPU Boost, EPP, and governor'),
     'currentValue': get_value(DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT, False),
     'statePath': DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT.value,
     'disabled': {
@@ -191,34 +186,6 @@ def get_default_options():
 
   options.append(enable_background_polling)
 
-  force_disable_tdp_on_resume = {
-    'name': t('ADVANCED_FORCE_DISABLE_TDP_ON_RESUME', 'Force Disable Setting TDP on Resume'),
-    'type': AdvancedOptionsType.BOOLEAN.value,
-    'defaultValue': False,
-    'description': t('ADVANCED_FORCE_DISABLE_TDP_ON_RESUME_DESC', 'Disable automatically setting TDP, etc, on resume'),
-    'currentValue': get_value(DefaultSettings.FORCE_DISABLE_TDP_ON_RESUME, False),
-    'statePath': DefaultSettings.FORCE_DISABLE_TDP_ON_RESUME.value,
-    'disabled': {
-      'ifFalsy': [DefaultSettings.ENABLE_TDP_CONTROL.value]
-    }
-  }
-
-  options.append(force_disable_tdp_on_resume)
-
-  force_disable_suspend_actions = {
-    'name': t('ADVANCED_FORCE_DISABLE_SUSPEND_ACTIONS', 'Force Disable Any Suspend actions'),
-    'type': AdvancedOptionsType.BOOLEAN.value,
-    'defaultValue': False,
-    'description': t('ADVANCED_FORCE_DISABLE_SUSPEND_ACTIONS_DESC', 'Disable any suspend-related changes, etc, when you suspend your device'),
-    'currentValue': get_value(DefaultSettings.FORCE_DISABLE_SUSPEND_ACTIONS, False),
-    'statePath': DefaultSettings.FORCE_DISABLE_SUSPEND_ACTIONS.value,
-    'disabled': {
-      'ifFalsy': [DefaultSettings.ENABLE_TDP_CONTROL.value]
-    }
-  }
-
-  options.append(force_disable_suspend_actions)
-
   max_tdp_on_resume = {
     'name': t('ADVANCED_MAX_TDP_ON_RESUME', 'Max TDP On Resume'),
     'type': AdvancedOptionsType.BOOLEAN.value,
@@ -228,7 +195,6 @@ def get_default_options():
     'statePath': DefaultSettings.MAX_TDP_ON_RESUME.value,
     'disabled': {
       'ifFalsy': [DefaultSettings.ENABLE_TDP_CONTROL.value],
-      'ifTruthy': [DefaultSettings.FORCE_DISABLE_TDP_ON_RESUME.value],
       'hideIfDisabled': True
     }
   }
@@ -253,44 +219,6 @@ def get_default_options():
 
     options.append(enable_apu_slow_limit)
 
-    try:
-      settings = get_saved_settings()
-      if settings.get('supportsRyzenadjCoall', False):
-        enable_ryzenadj_undervolt = {
-          'name': t('ADVANCED_ENABLE_RYZENADJ_UNDERVOLT', '(Experimental) Enable undervolting via ryzenadj'),
-          'type': AdvancedOptionsType.BOOLEAN.value,
-          'defaultValue': False,
-          'description': t('ADVANCED_ENABLE_RYZENADJ_UNDERVOLT_DESC', 'Enables the --set-coall value for ryzenadj'),
-          'currentValue': get_value(DefaultSettings.ENABLE_RYZENADJ_UNDERVOLT, False),
-          'statePath': DefaultSettings.ENABLE_RYZENADJ_UNDERVOLT.value,
-          'disabled': {
-            'ifTruthy': [RogAllySettings.USE_WMI.value, LegionGoSettings.CUSTOM_TDP_MODE.value],
-            'hideIfDisabled': True
-          }
-        }
-
-        options.append(enable_ryzenadj_undervolt)
-
-        ryzenadj_undervolt_slider = {
-          'name': t('ADVANCED_RYZENADJ_UNDERVOLT', 'Ryzenadj undervolt'),
-          'type': AdvancedOptionsType.NUMBER_RANGE.value,
-          'range': [0, 30],
-          'defaultValue': 0,
-          'step': 1,
-          'valueSuffix': '',
-          'description': t('ADVANCED_RYZENADJ_UNDERVOLT_DESC', 'Warning, use carefully. Value for the ryzenadj --set-coall flag'),
-          'currentValue': get_number_value(DefaultSettings.RYZENADJ_UNDERVOLT, 0),
-          'statePath': DefaultSettings.RYZENADJ_UNDERVOLT.value,
-          'disabled': {
-            'ifFalsy': [DefaultSettings.ENABLE_RYZENADJ_UNDERVOLT.value],
-            'hideIfDisabled': True
-          }
-        }
-
-        options.append(ryzenadj_undervolt_slider)
-    except Exception as e:
-      decky_plugin.logger.error(f"{__name__} error while checking for ryzenadj undervolt {e}")
-
     max_tdp_on_game_profile_change = {
       'name': t('ADVANCED_TEMP_MAX_TDP_PROFILE', 'Temp Max TDP Profile'),
       'type': AdvancedOptionsType.NUMBER_RANGE.value,
@@ -314,18 +242,6 @@ def get_default_options():
 def get_advanced_options():
   options = get_default_options()
 
-  if device_utils.is_legion_go() and lenovo.supports_wmi_tdp():
-    options.append({
-      'name': t('ADVANCED_LENOVO_CUSTOM_TDP_MODE', 'Lenovo Custom TDP Mode'),
-      'type': AdvancedOptionsType.BOOLEAN.value,
-      'description': t('ADVANCED_LENOVO_CUSTOM_TDP_MODE_DESC', 'Use WMI for TDP control.'),
-      'defaultValue': True,
-      'currentValue': get_value(LegionGoSettings.CUSTOM_TDP_MODE, True),
-      'statePath': LegionGoSettings.CUSTOM_TDP_MODE.value,
-      'disabled': {
-        'ifFalsy': [DefaultSettings.ENABLE_TDP_CONTROL.value]
-      }
-    })
   if device_utils.is_rog_ally_series():
     rog_ally_advanced_options(options)
   if device_utils.is_steam_deck():
@@ -454,9 +370,4 @@ def handle_advanced_option_change(new_values):
       ):
         charge_limit.set_charge_limit(new_charge_limit)
 
-  new_undervolt_value = new_values.get(DefaultSettings.RYZENADJ_UNDERVOLT.value, 0)
-  if (
-      new_values.get(DefaultSettings.ENABLE_RYZENADJ_UNDERVOLT.value, False)
-      and new_undervolt_value >= 0
-    ):
-    ryzenadj._set_ryzenadj_undervolt(new_undervolt_value)
+

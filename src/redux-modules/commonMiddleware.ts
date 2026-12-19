@@ -4,7 +4,6 @@ import {
   getAdvancedOptionsInfoSelector,
   setCpuBoost,
   setEnableTdpProfiles,
-  setSmt,
   updateAdvancedOption,
   updateEpp,
   updateMaxTdp,
@@ -14,13 +13,10 @@ import {
 import {
   setSetting,
   persistCpuBoost,
-  persistSmt,
   setEpp,
   setPowerGovernor,
-  onSuspend,
 } from "../backend/utils";
 import { PayloadAction } from "@reduxjs/toolkit";
-import { suspendAction } from "./extraActions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const commonMiddleware =
@@ -32,10 +28,6 @@ export const commonMiddleware =
     const state = store.getState();
 
     const activeGameId = activeGameIdSelector(state);
-
-    if (action.type === suspendAction.type) {
-      onSuspend();
-    }
 
     if (action.type === setEnableTdpProfiles.type) {
       setSetting({
@@ -80,10 +72,6 @@ export const commonMiddleware =
         name: "advanced",
         value: advancedState,
       });
-    }
-
-    if (action.type === setSmt.type) {
-      persistSmt({ smt: action.payload as boolean, gameId: activeGameId });
     }
 
     if (action.type === setCpuBoost.type) {

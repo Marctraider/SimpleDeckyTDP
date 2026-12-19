@@ -3,7 +3,7 @@ import plugin_timeout
 from time import sleep
 import advanced_options
 from plugin_settings import bootstrap_profile, merge_tdp_profiles, get_tdp_profile, set_setting as persist_setting
-from cpu_utils import ScalingDrivers, set_tdp, set_cpb_boost, get_scaling_driver, set_smt, supports_cpu_boost
+from cpu_utils import ScalingDrivers, set_tdp, set_cpb_boost, get_scaling_driver, supports_cpu_boost
 from gpu_utils import set_gpu_frequency_range
 import power_utils
 import charge_limit
@@ -41,7 +41,6 @@ def set_values_for_tdp_profile(tdp_profile, set_tdp = True, set_gpu = True, set_
   if not manual_cpu_management_enabled and not automatic_cpu_management_enabled:
     return
 
-  set_smt_for_tdp_profile(profile)
   set_cpu_boost_for_tdp_profile(profile)
 
   # if user has manual CPU controls disabled, use default CPU profile instead
@@ -78,11 +77,6 @@ def set_epp_for_tdp_profile(tdp_profile):
 
   if epp:
     power_utils.set_epp(epp)
-
-def set_smt_for_tdp_profile(tdp_profile):
-    smt = tdp_profile.get('smt', True)
-
-    set_smt(smt)
 
 def set_cpu_boost_for_tdp_profile(tdp_profile):
   cpu_boost = tdp_profile.get('cpuBoost', True)

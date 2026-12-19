@@ -6,7 +6,6 @@ import {
   acPowerEventListener,
   currentGameInfoListener,
   resumeFromSuspendEventListener,
-  suspendEventListener,
 } from "./steamListeners";
 import { updateInitialLoad } from "./redux-modules/settingsSlice";
 
@@ -37,7 +36,6 @@ export default definePlugin(() => {
 
   const unregisterCurrentGameListener = currentGameInfoListener();
   const unregisterResumeListener = resumeFromSuspendEventListener();
-  const unregisterSuspendListener = suspendEventListener();
 
   let unregisterAcPowerListener: (() => void) | undefined;
 
@@ -59,11 +57,6 @@ export default definePlugin(() => {
           typeof unregisterAcPowerListener === "function"
         )
           unregisterAcPowerListener();
-        if (
-          unregisterSuspendListener &&
-          typeof unregisterSuspendListener === "function"
-        )
-          unregisterSuspendListener();
         if (
           unregisterResumeListener &&
           typeof unregisterResumeListener === "function"

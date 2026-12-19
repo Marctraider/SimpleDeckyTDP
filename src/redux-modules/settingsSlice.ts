@@ -57,7 +57,6 @@ export type TdpProfile = {
   spptOffset: number;
   fpptOffset: number;
   cpuBoost: boolean;
-  smt: boolean;
   minGpuFrequency?: number;
   maxGpuFrequency?: number;
   fixedGpuFrequency?: number;
@@ -120,7 +119,6 @@ const initialState: SettingsState = {
       fpsLimit: 60,
       fpsLimitMethod: "late",
       cpuBoost: true,
-      smt: true,
       gpuMode: GpuModes.BALANCE,
       minGpuFrequency: undefined,
       maxGpuFrequency: undefined,
@@ -349,16 +347,6 @@ export const settingsSlice = createSlice({
         set(state.tdpProfiles, `default.gpuMode`, newGpuMode);
       }
     },
-    setSmt: (state, action: PayloadAction<boolean>) => {
-      const smt = action.payload;
-      const { currentGameId, enableTdpProfiles } = state;
-
-      if (enableTdpProfiles) {
-        set(state.tdpProfiles, `${currentGameId}.smt`, smt);
-      } else {
-        set(state.tdpProfiles, `default.smt`, smt);
-      }
-    },
     setFpsLimitEnabled: (state, action: PayloadAction<boolean>) => {
       const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
       set(state.tdpProfiles, `${profileId}.fpsLimitEnabled`, action.payload);
@@ -511,12 +499,6 @@ export const getCurrentCpuBoostSelector = (state: RootState) => {
   return Boolean(activeTdpProfile.cpuBoost);
 };
 
-export const getCurrentSmtSelector = (state: RootState) => {
-  const { tdpProfile: activeTdpProfile } = activeTdpProfileSelector(state);
-
-  return Boolean(activeTdpProfile.smt);
-};
-
 export const getCurrentTdpInfoSelector = (state: RootState) => {
   const { settings } = state;
   const { activeGameId, tdpProfile: activeTdpProfile } =
@@ -644,20 +626,6 @@ function handleAdvancedOptionsEdgeCases(
     //     );
     //   }
     // }
-    if (
-      statePath === AdvancedOptionsEnum.FORCE_DISABLE_TDP_ON_RESUME &&
-      value === true
-    ) {
-      set(state, `advanced.${AdvancedOptionsEnum.MAX_TDP_ON_RESUME}`, false);
-    }
-
-    if (statePath === AdvancedOptionsEnum.MAX_TDP_ON_RESUME && value === true) {
-      set(
-        state,
-        `advanced.${AdvancedOptionsEnum.FORCE_DISABLE_TDP_ON_RESUME}`,
-        false,
-      );
-    }
   } catch (err) {
     logInfo({ info: err });
   }
@@ -734,7 +702,6 @@ export const {
   setCurrentGameInfo,
   setEnableTdpProfiles,
   setCpuBoost,
-  setSmt,
   setGpuMode,
   setGpuFrequency,
   setFixedGpuFrequency,

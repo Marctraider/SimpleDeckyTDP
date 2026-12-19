@@ -17,8 +17,6 @@ AMD_LEGACY_CPU_BOOST_PATH = "/sys/devices/system/cpu/cpufreq/boost"
 INTEL_PSTATE_PATH="/sys/devices/system/cpu/intel_pstate/status"
 INTEL_CPU_BOOST_PATH = '/sys/devices/system/cpu/intel_pstate/no_turbo'
 
-SMT_PATH= "/sys/devices/system/cpu/smt/control"
-
 INTEL_TDP_PATH = None
 INTEL_TDP_PREFIX="/sys/devices/virtual/powercap/intel-rapl-mmio/intel-rapl-mmio:0"
 INTEL_LEGACY_TDP_PREFIX="/sys/devices/virtual/powercap/intel-rapl/intel-rapl:0"
@@ -184,41 +182,6 @@ def set_cpu_boost(enabled = True):
           else:
             file.write('0')
           file.close()
-  except Exception as e:
-    decky_plugin.logger.error(e)
-    return False
-
-def supports_smt():
-  try:
-    if os.path.exists(SMT_PATH):
-      with open(SMT_PATH, 'r') as file:
-        state = file.read().strip()
-      # 'notsupported' / 'notimplemented' / 'forceoff' cannot be toggled
-      return state in ('on', 'off')
-  except Exception as e:
-    decky_plugin.logger.error(e)
-
-  return False
-
-def set_smt(enabled = True):
-  try:
-    # SMT_PATH is identical for both AMD and Intel
-    if os.path.exists(SMT_PATH):
-      with open(SMT_PATH, 'r') as file:
-        state = file.read().strip()
-      # skip when SMT can't be toggled (CPUs without HyperThreading report
-      # 'notsupported'/'notimplemented'/'forceoff' and the kernel returns
-      # -ENODEV/-EPERM on write)
-      if state not in ('on', 'off'):
-        return True
-      with open(SMT_PATH, 'w') as file:
-        if enabled:
-          file.write('on')
-        else:
-          file.write('off')
-        file.close()
-
-    return True
   except Exception as e:
     decky_plugin.logger.error(e)
     return False
