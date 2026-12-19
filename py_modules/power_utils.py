@@ -19,7 +19,6 @@ class EppOptions(Enum):
 # if manual CPU controls are disabled by the end user, these values are used by default instead
 DEFAULT_CPU_PROFILE = {
   "cpuBoost": True,
-  "smt": True,
   "powerControls": {
       "intel_cpufreq": {
         "powerGovernor": PowerGovernorOptions.POWER_SAVE.value

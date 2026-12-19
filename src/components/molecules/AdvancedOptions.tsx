@@ -116,6 +116,11 @@ const AdvancedOptions = () => {
             const { name, type, statePath, defaultValue, description } = option;
             const value = get(advancedState, statePath, defaultValue);
 
+            // Hidden options still seed advanced state but do not render a control.
+            if (option.hideFromUi) {
+              return null;
+            }
+
             if (isDesktop) {
               if (!DesktopAdvancedOptions.includes(statePath)) {
                 return null;

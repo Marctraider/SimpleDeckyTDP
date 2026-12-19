@@ -36,6 +36,7 @@ export type AdvancedOption = {
   description?: string;
   disabled?: AdvancedOptionCondition;
   uiShouldHideField?: AdvancedOptionCondition;
+  hideFromUi?: boolean;
 };
 
 export interface RangedAdvancedOption extends AdvancedOption {

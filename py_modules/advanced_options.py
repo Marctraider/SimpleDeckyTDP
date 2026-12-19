@@ -1,7 +1,7 @@
 import os
 from plugin_settings import get_nested_setting
 from enum import Enum
-from devices import rog_ally
+from devices import rog_ally, lenovo
 import device_utils
 import charge_limit
 
@@ -43,7 +43,10 @@ class SteamDeckSettings(Enum):
 
 # e.g. get_setting(LegionGoSettings.CUSTOM_TDP_MODE.value)
 def get_setting(setting_name = ''):
-  return get_nested_setting(f'advanced.{setting_name}')
+  value = get_nested_setting(f'advanced.{setting_name}')
+  if setting_name == LegionGoSettings.CUSTOM_TDP_MODE.value and value is None:
+    return True
+  return value
 
 def get_value(setting, default_value = False):
   current_val = get_nested_setting(
@@ -241,6 +244,17 @@ def get_default_options():
 def get_advanced_options():
   options = get_default_options()
 
+  # Keep the Lenovo WMI mode enabled by default without exposing a UI toggle.
+  if device_utils.is_legion_go() and lenovo.supports_wmi_tdp():
+    options.append({
+      'name': t('ADVANCED_LENOVO_CUSTOM_TDP_MODE', 'Lenovo Custom TDP Mode'),
+      'type': AdvancedOptionsType.BOOLEAN.value,
+      'description': t('ADVANCED_LENOVO_CUSTOM_TDP_MODE_DESC', 'Use WMI for TDP control.'),
+      'defaultValue': True,
+      'currentValue': get_value(LegionGoSettings.CUSTOM_TDP_MODE, True),
+      'statePath': LegionGoSettings.CUSTOM_TDP_MODE.value,
+      'hideFromUi': True
+    })
   if device_utils.is_rog_ally_series():
     rog_ally_advanced_options(options)
   if device_utils.is_steam_deck():
