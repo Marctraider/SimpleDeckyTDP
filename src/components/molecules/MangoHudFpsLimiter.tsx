@@ -36,7 +36,7 @@ const MangoHudFpsLimiter = () => {
           onChange={(value: boolean) => dispatch(setFpsLimitEnabled(value))}
           description={t(
             "MANGOHUD_FPS_LIMIT_DESCRIPTION",
-            "Requires MangoHud to be injected into the game. Steam launch option: mangohud %command%. Uses the shared MangoHud config; a per-game config can override it.",
+            'Steam launch options must include: MANGOHUD=1 MANGOHUD_CONFIGFILE="$HOME/.config/MangoHud/MangoHud.conf" %command%. $HOME expands to your Steam user home directory.',
           )}
           highlightOnFocus
         />

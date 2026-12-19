@@ -77,5 +77,6 @@
   "CPU_EPP_CURRENT_LABEL": "現在のEPP",
   "CPU_EPP_READING": "読み取り中...",
   "CPU_EPP_UNAVAILABLE": "取得できません",
-  "CPU_EPP_MIXED": "CPUコア間で値が異なります"
+  "CPU_EPP_MIXED": "CPUコア間で値が異なります",
+  "MANGOHUD_FPS_LIMIT_DESCRIPTION": "Steamの起動オプションに次を含めてください: MANGOHUD=1 MANGOHUD_CONFIGFILE=\"$HOME/.config/MangoHud/MangoHud.conf\" %command%。$HOME は現在のSteamユーザーのホームディレクトリに展開されます。"
 }

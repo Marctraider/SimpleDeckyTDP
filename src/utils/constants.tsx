@@ -65,10 +65,10 @@ export const simplePowerGovernorLabels: { [optionName: string]: string } = {
 };
 
 export const simpleEppLabels: { [optionName: string]: string } = {
-  power: "Power Saving",
-  balance_power: "Balanced -- Saving",
-  balance_performance: "Balanced -- Performance",
-  performance: "Performance",
+  power: "Powersave",
+  balance_power: "Balance-Saver",
+  balance_performance: "Balance-Perf",
+  performance: "Perf",
 };
 
 export type ScalingDriverOption =
