@@ -22,7 +22,7 @@ This fork retains the existing SimpleDeckyTDP feature set while adding and adjus
 
 ### Legion Go 2 CPU controls and defaults
 
-- Clean-install defaults initialize CPU boost and SMT as enabled, with the AMD P-State EPP configuration seeded to the `powersave` governor and `balance_performance` EPP.
+- Clean-install defaults initialize CPU boost as enabled, with the AMD P-State EPP configuration seeded to the `powersave` governor and `balance_performance` EPP.
 - The CPU governor slider and obsolete simple-EPP toggle were removed from the UI. The EPP slider presents explicit notch labels such as **Power Saving**, **Balanced -- Saving**, **Balanced -- Performance** and **Performance**.
 - CPU boost controls are shown while the Legion Go 2 firmware interface is initializing, rather than waiting for that initialization before displaying the controls.
 
@@ -69,7 +69,6 @@ This fork retains the existing SimpleDeckyTDP feature set while adding and adjus
 - Power Governor and Energy Performance Preference controls
 - GPU Controls
   - GPU Controls are not available on Intel
-- SMT control
 - CPU Boost control\*
   - note, AMD devices require a newer kernel for CPU boost controls
   - CPU boost controls appear automatically if it's available
@@ -247,10 +246,8 @@ rm $HOME/homebrew/settings/SimpleDeckyTDP/settings.json
 
 ### ROG Ally Troubleshooting
 
-The ROG ally has some known issues related to CPU Boost and SMT.
+The ROG ally has some known issues related to CPU Boost.
 
-- Suspend often gets borked if you disable SMT
-  - SDTDP ships a workaround for the SMT bug on the Ally and Ally X, where it will temporarily turn on SMT before suspend
 - CPU boost is reportedly misconfigured on the Ally and causes excessive power usage, disabling CPU boost is recommended
 
 #### Rog Ally Extreme Power Save (aka MCU Powersave)
