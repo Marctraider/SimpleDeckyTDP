@@ -14,6 +14,7 @@ import device_utils
 from devices import lenovo
 import charge_limit
 import mangohud
+import auto_tdp
 import i18n
 
 class Plugin:
@@ -85,6 +86,7 @@ class Plugin:
           settings['advancedOptions'] = advanced_options.get_advanced_options()
 
           settings['supportsCustomAcPowerManagement'] = ac_power.supports_custom_ac_power_management()
+          settings['supportsAutoTdp'] = device_utils.is_legion_go_2()
           settings['cpuVendor'] = device_utils.get_cpu_manufacturer()
 
           if device_utils.is_intel():
@@ -202,7 +204,8 @@ class Plugin:
 
     try:
       with plugin_timeout.time_limit(3):
-        plugin_utils.set_values_for_tdp_profile(tdp_profile)
+        profile_id = currentGameId if settings.get('enableTdpProfiles') else 'default'
+        plugin_utils.set_values_for_tdp_profile(tdp_profile, profile_id=profile_id)
     except Exception as e:
       decky_plugin.logger.error(f'main#poll_tdp file timeout {e}')
       return False
@@ -215,10 +218,12 @@ class Plugin:
       persist_setting('advanced', advanced)
 
       tdp_profile = get_active_tdp_profile(currentGameId)
+      settings = get_saved_settings()
+      profile_id = currentGameId if settings.get('enableTdpProfiles') else 'default'
 
       try:
         with plugin_timeout.time_limit(3):
-          plugin_utils.set_values_for_tdp_profile(tdp_profile)
+          plugin_utils.set_values_for_tdp_profile(tdp_profile, profile_id=profile_id)
       except Exception as e:
         decky_plugin.logger.error(f'main#save_tdp file timeout {e}')
 
@@ -266,14 +271,15 @@ class Plugin:
       mangohud_config_path = mangohud.initialize()
       decky_plugin.logger.info(f'MangoHud FPS config initialized at {mangohud_config_path}')
     except Exception as e:
-      decky_plugin.logger.error(f'{__name__} failed to initialize MangoHud FPS config: {e}')
+      decky_plugin.logger.error(f'{__name__} failed to initialize MangoHud config: {e}')
+    auto_tdp.start()
     if charge_limit.supports_charge_limit():
       charge_limit.initialize_charge_limit()
 
   # Function called first during the unload process, utilize this to handle your plugin being removed
   async def _unload(self):
     decky_plugin.logger.info("SimpleDeckyTDP Unloading")
-    pass
+    auto_tdp.shutdown()
 
   async def _uninstall(self):
     decky_plugin.logger.info("SimpleDeckyTDP Uninstalling")
