@@ -232,6 +232,9 @@ class Plugin:
       decky_plugin.logger.error(e)
 
   async def set_max_tdp(self):
+    if auto_tdp.is_enabled():
+      decky_plugin.logger.info("Skipping global max TDP override while Auto TDP owns the active profile")
+      return
     settings = get_saved_settings()
     max_tdp = settings.get('maxTdp')
     if (max_tdp and max_tdp > 10):
