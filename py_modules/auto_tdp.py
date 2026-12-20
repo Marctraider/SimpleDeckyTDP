@@ -357,7 +357,8 @@ class AutoTdpControllerService:
 
         # Apply the profile's upper SPL once before Auto TDP begins. Subsequent
         # changes are rate-limited independently by the watchdog below.
-        self._apply_spl_locked(maximum_spl, force=True)
+        if not self._apply_spl_locked(maximum_spl, force=True):
+          raise RuntimeError("Could not apply the profile's initial SPL")
         self.enabled = True
         decky_plugin.logger.info(
           f"Auto TDP enabled for profile {self.profile_id}: "
@@ -418,13 +419,14 @@ class AutoTdpControllerService:
       was_enabled = self.enabled
       self.enabled = False
       self._stop_logging_locked()
-      if restore and was_enabled:
+      if was_enabled:
         remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
           time.monotonic() - self.last_write_at
         )
         if remaining > 0:
           time.sleep(remaining)
-        self._restore_profile_locked()
+        if restore:
+          self._restore_profile_locked()
       self.controller = None
       self.pending_samples = []
       self.log_path = None
@@ -490,6 +492,9 @@ class AutoTdpControllerService:
     actual_fps = sum(fps_values) / len(fps_values)
     desired_spl = self.controller.update(actual_fps)
     self._apply_spl_locked(desired_spl)
+    if self.failure_count >= 3:
+      decky_plugin.logger.error("Auto TDP stopped after three consecutive Lenovo WMI write failures")
+      self._restore_profile_after_failure_locked()
 
   def _handle_telemetry_health_locked(self, now):
     if self.logging_started_monotonic is None:
