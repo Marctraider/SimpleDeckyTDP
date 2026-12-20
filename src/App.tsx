@@ -15,11 +15,15 @@ import OtaUpdates from "./components/molecules/OtaUpdates";
 import ErrorBoundary from "./components/ErrorBoundary";
 import PowerControl from "./components/molecules/PowerControl";
 import MangoHudFpsLimiter from "./components/molecules/MangoHudFpsLimiter";
+import AutoTdp from "./components/molecules/AutoTdp";
 import { DeckySection } from "./components/atoms/DeckyFrontendLib";
 import { useIsDesktop } from "./hooks/desktopHooks";
 import { AdvancedOptionsEnum } from "./backend/utils";
 import { useAdvancedOption } from "./hooks/useAdvanced";
-import { maxTdpAcProfilesEnabledSelector } from "./redux-modules/settingsSlice";
+import {
+  maxTdpAcProfilesEnabledSelector,
+  supportsAutoTdpSelector,
+} from "./redux-modules/settingsSlice";
 
 const App: FC = memo(({}) => {
   useFetchInitialStateEffect();
@@ -36,6 +40,7 @@ const App: FC = memo(({}) => {
   const gpuControlEnabled = useAdvancedOption(
     AdvancedOptionsEnum.ENABLE_GPU_CONTROL
   );
+  const supportsAutoTdp = useSelector(supportsAutoTdpSelector);
 
   return (
     <>
@@ -48,6 +53,7 @@ const App: FC = memo(({}) => {
           </DeckySection>
           <PowerControl />
           <MangoHudFpsLimiter />
+          {tdpControlEnabled && supportsAutoTdp && <AutoTdp />}
           {tdpControlEnabled && (
             <>
               <TdpRange />
