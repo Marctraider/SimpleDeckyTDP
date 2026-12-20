@@ -180,6 +180,7 @@ class Plugin:
     if device_utils.is_legion_go():
       lenovo.invalidate_platform_profile_cache()
       lenovo.wait_for_wmi_ready(timeout_seconds=10)
+    auto_tdp.resume()
     decky_plugin.logger.info(f'main#on_resume complete')
 
   async def persist_cpu_boost(self, cpuBoost, gameId):
