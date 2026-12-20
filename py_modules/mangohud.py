@@ -65,7 +65,7 @@ def send_logging_command(socket_name, enabled):
   client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
   client.settimeout(0.5)
   try:
-    client.connect("\\0" + socket_name.lstrip("@"))
+    client.connect("\0" + socket_name.lstrip("@"))
     client.sendall(command)
     return True
   except OSError:
