@@ -1,6 +1,7 @@
 import os
 import pwd
 import re
+import socket
 
 import decky_plugin
 
@@ -61,7 +62,7 @@ def get_control_sockets():
 def send_logging_command(socket_name, enabled):
   """Control classic MangoHud logging through its abstract Unix socket."""
   command = b":logging=1;" if enabled else b":logging=0;"
-  client = __import__("socket").socket(__import__("socket").AF_UNIX, __import__("socket").SOCK_STREAM)
+  client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
   client.settimeout(0.5)
   try:
     client.connect("\\0" + socket_name.lstrip("@"))
