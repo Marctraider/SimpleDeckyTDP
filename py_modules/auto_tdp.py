@@ -609,5 +609,10 @@ def resume():
   _service.resume()
 
 
+def is_enabled():
+  with _service.lock:
+    return _service.enabled
+
+
 def shutdown():
   _service.shutdown()
