@@ -13,6 +13,8 @@ import {
   setFpsLimitEnabled,
   setFpsLimit,
   setFpsLimitMethod,
+  setAutoTdpEnabled,
+  setAutoTdpTargetFps,
   updateAdvancedOption,
   updateInitialLoad,
   updatePollRate,
@@ -79,7 +81,9 @@ export const settingsMiddleware =
       action.type === setFixedGpuFrequency.type ||
       action.type === setFpsLimitEnabled.type ||
       action.type === setFpsLimit.type ||
-      action.type === setFpsLimitMethod.type
+      action.type === setFpsLimitMethod.type ||
+      action.type === setAutoTdpEnabled.type ||
+      action.type === setAutoTdpTargetFps.type
     ) {
       debouncedPersistGpu({
         state,
