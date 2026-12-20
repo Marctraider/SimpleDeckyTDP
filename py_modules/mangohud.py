@@ -7,6 +7,9 @@ import decky_plugin
 DEFAULT_FPS_LIMIT = 60
 DEFAULT_FPS_LIMIT_METHOD = "late"
 MANAGED_HEADER = "# Managed by SimpleDeckyTDP: FPS limiter"
+AUTO_TDP_HEADER = "# Managed by SimpleDeckyTDP: Auto TDP telemetry"
+AUTO_TDP_CONTROL = "control=SimpleDeckyTDP-%p"
+AUTO_TDP_LOG_INTERVAL = "log_interval=250"
 
 
 def get_config_path():
@@ -33,6 +36,68 @@ def get_config_path():
       config_home = os.path.join(home, ".config")
 
   return os.path.join(config_home, "MangoHud", "MangoHud.conf")
+
+
+def get_log_directory():
+  return os.path.join(os.path.dirname(get_config_path()), "auto-tdp-logs")
+
+
+def get_control_sockets():
+  """Return SimpleDeckyTDP MangoHud abstract control-socket names."""
+  prefix = "@SimpleDeckyTDP-"
+  names = []
+  try:
+    with open("/proc/net/unix", "r", encoding="utf-8") as stream:
+      next(stream, None)
+      for line in stream:
+        fields = line.rstrip().split(maxsplit=7)
+        if len(fields) == 8 and fields[7].startswith(prefix):
+          names.append(fields[7])
+  except OSError:
+    return []
+  return names
+
+
+def send_logging_command(socket_name, enabled):
+  """Control classic MangoHud logging through its abstract Unix socket."""
+  command = b":logging=1;" if enabled else b":logging=0;"
+  client = __import__("socket").socket(__import__("socket").AF_UNIX, __import__("socket").SOCK_STREAM)
+  client.settimeout(0.5)
+  try:
+    client.connect("\\0" + socket_name.lstrip("@"))
+    client.sendall(command)
+    return True
+  except OSError:
+    return False
+  finally:
+    client.close()
+
+
+def set_logging(enabled):
+  """Start or stop logging on every configured MangoHud instance."""
+  return sum(
+    1 for name in get_control_sockets()
+    if send_logging_command(name, enabled)
+  )
+
+
+def find_latest_log(after_timestamp=0):
+  """Return the newest CSV created/updated after Auto TDP logging began."""
+  log_dir = get_log_directory()
+  try:
+    candidates = []
+    for name in os.listdir(log_dir):
+      if not name.lower().endswith(".csv"):
+        continue
+      path = os.path.join(log_dir, name)
+      try:
+        if os.path.isfile(path) and os.path.getmtime(path) >= after_timestamp:
+          candidates.append((os.path.getmtime(path), path))
+      except OSError:
+        continue
+    return max(candidates)[1] if candidates else None
+  except OSError:
+    return None
 
 
 def _target_user_owner():
@@ -97,6 +162,8 @@ def apply_profile(profile):
   config_dir = os.path.dirname(config_path)
   owner = _target_user_owner()
   _ensure_directory(config_dir, owner)
+  log_dir = get_log_directory()
+  _ensure_directory(log_dir, owner)
 
   try:
     with open(config_path, "r", encoding="utf-8") as config_file:
@@ -112,7 +179,11 @@ def apply_profile(profile):
     if not _is_active_option(line, "fps_limit")
     and not _is_active_option(line, "fps_limit_method")
     and not _is_active_flag(line, "no_display")
+    and not _is_active_option(line, "control")
+    and not _is_active_option(line, "log_interval")
+    and not _is_active_option(line, "output_folder")
     and line.strip() != MANAGED_HEADER
+    and line.strip() != AUTO_TDP_HEADER
   ]
 
   content = "\n".join(preserved_lines).rstrip()
@@ -123,6 +194,10 @@ def apply_profile(profile):
     "no_display\n"
     f"fps_limit={fps_limit}\n"
     f"fps_limit_method={method}\n"
+    f"{AUTO_TDP_HEADER}\n"
+    f"{AUTO_TDP_CONTROL}\n"
+    f"{AUTO_TDP_LOG_INTERVAL}\n"
+    f"output_folder={log_dir}\n"
   )
 
   if content == existing_content:
