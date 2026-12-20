@@ -8,22 +8,35 @@ from gpu_utils import set_gpu_frequency_range
 import power_utils
 import charge_limit
 import mangohud
+import auto_tdp
 
 SCALING_DRIVER = get_scaling_driver()
 
 def set_values_for_game_id(game_id):
   tdp_profile = get_tdp_profile(game_id)
   if tdp_profile:
-    set_values_for_tdp_profile(tdp_profile)
+    set_values_for_tdp_profile(tdp_profile, profile_id=game_id)
 
-def set_values_for_tdp_profile(tdp_profile, set_tdp = True, set_gpu = True, set_governor = True):
+def set_values_for_tdp_profile(
+  tdp_profile,
+  set_tdp = True,
+  set_gpu = True,
+  set_governor = True,
+  profile_id = "default"
+):
   try:
     mangohud.apply_profile(tdp_profile)
   except Exception as e:
     decky_plugin.logger.error(f'{__name__} failed to update MangoHud FPS config: {e}')
 
+  auto_tdp_managed_tdp = False
+  try:
+    auto_tdp_managed_tdp = auto_tdp.configure(tdp_profile, profile_id)
+  except Exception as e:
+    decky_plugin.logger.error(f'{__name__} failed to configure Auto TDP: {e}')
+
   charge_limit.initialize_charge_limit()
-  if set_tdp:
+  if set_tdp and not auto_tdp_managed_tdp:
     set_tdp_for_tdp_profile(tdp_profile)
   if set_gpu:
     set_gpu_for_tdp_profile(tdp_profile)
