@@ -1,0 +1,563 @@
+"""MangoHud-backed Auto TDP controller.
+
+Decky profile data is authoritative. MangoHud is used only as a telemetry
+source; power limits are always derived from the active Decky profile.
+"""
+
+import csv
+import math
+import os
+import socket
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+import decky_plugin
+import advanced_options
+import cpu_utils
+import device_utils
+import mangohud
+from devices import lenovo
+from plugin_settings import get_saved_settings
+
+
+CONTROL_INTERVAL_SECONDS = 1.01
+TELEMETRY_POLL_SECONDS = 0.25
+TELEMETRY_STALE_SECONDS = 5.0
+LOG_START_TIMEOUT_SECONDS = 20.0
+MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
+HISTORY_SIZE = 6
+
+
+class MangoHudSample:
+  def __init__(self, fps, frametime_ms):
+    self.fps = float(fps)
+    self.frametime_ms = float(frametime_ms)
+
+
+class MangoHudCsvTail:
+  """Incrementally parse classic MangoHud CSV output."""
+
+  def __init__(self):
+    self.path = None
+    self.offset = 0
+    self.pending = ""
+    self.fps_index = None
+    self.frametime_index = None
+    self.identity = None
+
+  def reset(self):
+    self.offset = 0
+    self.pending = ""
+    self.fps_index = None
+    self.frametime_index = None
+
+  def read_new(self, path):
+    path = Path(path)
+    if self.path != path:
+      self.path = path
+      self.reset()
+
+    try:
+      stat = path.stat()
+      identity = (stat.st_dev, stat.st_ino)
+      if identity != self.identity or stat.st_size < self.offset:
+        self.reset()
+        self.identity = identity
+
+      with path.open("rb") as stream:
+        stream.seek(self.offset)
+        chunk = stream.read()
+        self.offset = stream.tell()
+    except (OSError, FileNotFoundError):
+      return []
+
+    if not chunk:
+      return []
+
+    self.pending += chunk.decode("utf-8", errors="replace")
+    lines = self.pending.splitlines(keepends=True)
+    self.pending = ""
+    if lines and not lines[-1].endswith(("\n", "\r")):
+      self.pending = lines.pop()
+
+    samples = []
+    for line in lines:
+      try:
+        row = next(csv.reader([line]))
+      except (csv.Error, StopIteration):
+        continue
+
+      normalized = [cell.strip().lower() for cell in row]
+      if self.fps_index is None or self.frametime_index is None:
+        if "fps" in normalized and "frametime" in normalized:
+          self.fps_index = normalized.index("fps")
+          self.frametime_index = normalized.index("frametime")
+        continue
+
+      required_index = max(self.fps_index, self.frametime_index)
+      if len(row) <= required_index:
+        continue
+
+      try:
+        fps = float(row[self.fps_index])
+        frametime = float(row[self.frametime_index])
+      except (TypeError, ValueError):
+        continue
+
+      if not math.isfinite(fps) or not math.isfinite(frametime):
+        continue
+      if fps <= 0 or frametime <= 0 or frametime > 10000:
+        continue
+
+      samples.append(MangoHudSample(fps, frametime))
+
+    return samples
+
+
+class HandheldCompanionStyleController:
+  """Port of HC's FPS-error/dipper/damper Auto TDP controller."""
+
+  def __init__(self, minimum_spl, maximum_spl, target_fps):
+    if minimum_spl <= 0 or maximum_spl < minimum_spl:
+      raise ValueError("Invalid Auto TDP SPL range")
+    if target_fps < 1 or target_fps > 144:
+      raise ValueError("Auto TDP target FPS must be between 1 and 144")
+
+    self.minimum_spl = float(minimum_spl)
+    self.maximum_spl = float(maximum_spl)
+    self.target_fps = float(target_fps)
+    self.spl = self.maximum_spl
+    self.first_sample = True
+    self.history = deque([0.0] * HISTORY_SIZE, maxlen=HISTORY_SIZE)
+    self.setpoint_met_counter = 0
+    self.small_dip_counter = 0
+    self.previous_fps = None
+
+  def _average_history(self, count):
+    values = list(self.history)[:count]
+    return sum(values) / count
+
+  def _dipper(self, actual_fps):
+    self.history.appendleft(actual_fps)
+    modifier = 0.0
+
+    if self.target_fps - 1 <= actual_fps <= self.target_fps + 1:
+      self.setpoint_met_counter += 1
+      average_three = self._average_history(3)
+      if (
+        self.setpoint_met_counter >= 3
+        and self.setpoint_met_counter < 6
+        and self.target_fps - 0.5 <= average_three <= self.target_fps + 0.1
+      ):
+        self.small_dip_counter += 1
+        modifier = self.target_fps + 0.5 - actual_fps
+      else:
+        average_all = self._average_history(HISTORY_SIZE)
+        if (
+          self.small_dip_counter >= 3
+          and self.target_fps - 0.5 <= average_all <= self.target_fps + 0.1
+        ):
+          modifier = self.target_fps + 1.5 - actual_fps
+          self.setpoint_met_counter = 6
+    else:
+      self.setpoint_met_counter = 0
+      self.small_dip_counter = 0
+
+    return modifier
+
+  def update(self, actual_fps):
+    if not math.isfinite(actual_fps) or actual_fps <= 0:
+      return int(round(self.spl))
+
+    actual_fps = min(500.0, max(5.0, actual_fps))
+    dipper = self._dipper(actual_fps)
+    error = self.target_fps - actual_fps - dipper
+    lower_limit = -100.0 if actual_fps >= 2.5 * self.target_fps else -5.0
+    error = min(15.0, max(lower_limit, error))
+
+    adjustment = error * self.spl / actual_fps * 0.9
+    if self.previous_fps is None:
+      damper = 0.0
+      self.previous_fps = actual_fps
+    else:
+      derivative = actual_fps - self.previous_fps
+      derivative /= CONTROL_INTERVAL_SECONDS
+      damper = self.spl / actual_fps * -0.1 * derivative
+      self.previous_fps = actual_fps
+
+    if not self.first_sample:
+      self.spl += adjustment + damper
+    else:
+      self.first_sample = False
+
+    self.spl = min(self.maximum_spl, max(self.minimum_spl, self.spl))
+    return int(round(self.spl))
+
+
+def profile_power_limits(spl, sppt_offset, fppt_offset):
+  """Preserve profile-relative boost offsets while Auto TDP adjusts SPL."""
+  spl = max(1, int(spl))
+  sppt = max(spl, spl + max(0, int(sppt_offset)))
+  fppt = max(sppt, spl + max(0, int(fppt_offset)))
+  return spl, sppt, fppt
+
+
+class AutoTdpControllerService:
+  def __init__(self):
+    self.lock = threading.RLock()
+    self.shutdown_event = threading.Event()
+    self.thread = None
+    self.enabled = False
+    self.signature = None
+    self.profile_id = None
+    self.profile = None
+    self.controller = None
+    self.minimum_spl = None
+    self.maximum_spl = None
+    self.sppt_offset = 0
+    self.fppt_offset = 0
+    self.target_fps = 60
+    self.csv_tail = MangoHudCsvTail()
+    self.log_path = None
+    self.logging_started_at = None
+    self.logging_started_monotonic = None
+    self.last_sample_at = None
+    self.last_control_at = 0.0
+    self.last_write_at = 0.0
+    self.last_applied_spl = None
+    self.pending_samples = []
+    self.enabled_sockets = set()
+    self.failure_count = 0
+    self.pending_restore = None
+
+  def start(self):
+    with self.lock:
+      if self.thread and self.thread.is_alive():
+        return
+      self.shutdown_event.clear()
+      self.thread = threading.Thread(
+        target=self._run,
+        name="SimpleDeckyTDP-AutoTDP",
+        daemon=True,
+      )
+      self.thread.start()
+
+  def _profile_values(self, profile):
+    try:
+      spl = int(profile.get("tdp", 0))
+      sppt_offset = max(0, int(profile.get("spptOffset", 0)))
+      fppt_offset = max(sppt_offset, int(profile.get("fpptOffset", 0)))
+      target_fps = int(profile.get("autoTdpTargetFps", 60))
+    except (TypeError, ValueError):
+      raise ValueError("Auto TDP profile contains invalid values")
+
+    if spl <= 0:
+      raise ValueError("Auto TDP requires a valid profile SPL")
+    if not 1 <= target_fps <= 144:
+      raise ValueError("Auto TDP target FPS must be between 1 and 144")
+
+    return spl, sppt_offset, fppt_offset, target_fps
+
+  def _supported_minimum(self):
+    if not device_utils.is_legion_go_2():
+      raise RuntimeError("Auto TDP currently requires a Lenovo Legion Go 2")
+    if not advanced_options.tdp_control_enabled():
+      raise RuntimeError("TDP control is disabled")
+    if not lenovo.supports_wmi_tdp():
+      raise RuntimeError("Lenovo WMI TDP controls are unavailable")
+
+    firmware_min, firmware_max = lenovo.get_tdp_limit(lenovo.STAPM_SUFFIX)
+    if firmware_min is None or firmware_max is None:
+      raise RuntimeError("Lenovo firmware SPL range is unavailable")
+
+    settings_min = get_saved_settings().get("minTdp")
+    minimum = max(int(firmware_min), int(settings_min or firmware_min))
+    return minimum, int(firmware_max)
+
+  def configure(self, profile, profile_id="default"):
+    profile = profile or {}
+    try:
+      spl, sppt_offset, fppt_offset, target_fps = self._profile_values(profile)
+    except ValueError as error:
+      decky_plugin.logger.error(f"Auto TDP configuration rejected: {error}")
+      return False
+
+    enabled = bool(profile.get("autoTdpEnabled", False))
+    signature = (
+      str(profile_id),
+      enabled,
+      spl,
+      sppt_offset,
+      fppt_offset,
+      target_fps,
+    )
+
+    with self.lock:
+      if signature == self.signature:
+        return self.enabled
+
+      was_enabled = self.enabled
+      if was_enabled:
+        self._stop_logging_locked()
+
+      # Do not let a profile transition cause a second Lenovo WMI write inside
+      # the 1.01-second minimum interval after the previous Auto TDP write.
+      if was_enabled:
+        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+          time.monotonic() - self.last_write_at
+        )
+        if remaining > 0:
+          time.sleep(remaining)
+
+      self.signature = signature
+      self.profile_id = str(profile_id)
+      self.profile = {
+        "tdp": spl,
+        "spptOffset": sppt_offset,
+        "fpptOffset": fppt_offset,
+        "autoTdpEnabled": enabled,
+        "autoTdpTargetFps": target_fps,
+      }
+      self.controller = None
+      self.enabled = False
+      self.pending_samples = []
+      self.csv_tail = MangoHudCsvTail()
+      self.log_path = None
+      self.logging_started_at = None
+      self.logging_started_monotonic = None
+      self.last_sample_at = None
+      self.last_control_at = time.monotonic()
+      self.enabled_sockets.clear()
+      self.failure_count = 0
+      self.pending_restore = None
+
+      if not enabled:
+        return False
+
+      try:
+        minimum_spl, firmware_maximum = self._supported_minimum()
+        maximum_spl = min(spl, firmware_maximum)
+        if minimum_spl > maximum_spl:
+          raise RuntimeError(
+            f"Profile SPL {maximum_spl} W is below the safe firmware minimum "
+            f"of {minimum_spl} W"
+          )
+        self.minimum_spl = minimum_spl
+        self.maximum_spl = maximum_spl
+        self.sppt_offset = sppt_offset
+        self.fppt_offset = fppt_offset
+        self.target_fps = target_fps
+        self.controller = HandheldCompanionStyleController(
+          minimum_spl,
+          maximum_spl,
+          target_fps,
+        )
+
+        # Apply the profile's upper SPL once before Auto TDP begins. Subsequent
+        # changes are rate-limited independently by the watchdog below.
+        self._apply_spl_locked(maximum_spl, force=True)
+        self.enabled = True
+        decky_plugin.logger.info(
+          f"Auto TDP enabled for profile {self.profile_id}: "
+          f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS"
+        )
+        return True
+      except Exception as error:
+        self.enabled = False
+        self.controller = None
+        decky_plugin.logger.error(f"Auto TDP could not be enabled: {error}")
+        return False
+
+  def _stop_logging_locked(self):
+    try:
+      mangohud.set_logging(False)
+    except Exception as error:
+      decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
+    self.enabled_sockets.clear()
+
+  def _apply_spl_locked(self, spl, force=False):
+    limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
+    if not force and self.last_applied_spl == limits[0]:
+      return True
+
+    now = time.monotonic()
+    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (now - self.last_write_at)
+    if self.last_write_at and remaining > 0:
+      return False
+
+    self.last_write_at = now
+    try:
+      result = cpu_utils.set_tdp(*limits)
+      if result is False:
+        raise RuntimeError("Lenovo WMI rejected the requested TDP limits")
+      self.last_applied_spl = limits[0]
+      self.failure_count = 0
+      decky_plugin.logger.info(
+        f"Auto TDP applied SPL/SPPT/FPPT {limits[0]}/{limits[1]}/{limits[2]} W"
+      )
+      return True
+    except Exception as error:
+      self.failure_count += 1
+      decky_plugin.logger.error(
+        f"Auto TDP TDP write failed ({self.failure_count}/3): {error}"
+      )
+      return False
+
+  def _restore_profile_locked(self):
+    if not self.profile:
+      return
+    try:
+      self._apply_spl_locked(self.profile["tdp"], force=True)
+    except Exception as error:
+      decky_plugin.logger.error(f"Auto TDP failed to restore profile limits: {error}")
+
+  def stop(self, restore=True):
+    with self.lock:
+      was_enabled = self.enabled
+      self.enabled = False
+      self._stop_logging_locked()
+      if restore and was_enabled:
+        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+          time.monotonic() - self.last_write_at
+        )
+        if remaining > 0:
+          time.sleep(remaining)
+        self._restore_profile_locked()
+      self.controller = None
+      self.pending_samples = []
+      self.log_path = None
+      self.logging_started_at = None
+      self.logging_started_monotonic = None
+      self.last_sample_at = None
+      self.signature = None
+
+  def shutdown(self):
+    self.shutdown_event.set()
+    self.stop(restore=True)
+    thread = self.thread
+    if thread and thread.is_alive() and thread is not threading.current_thread():
+      thread.join(timeout=2)
+    self.thread = None
+
+  def _discover_logging_locked(self, now):
+    sockets = set(mangohud.get_control_sockets())
+    self.enabled_sockets.intersection_update(sockets)
+
+    for socket_name in sockets:
+      if socket_name in self.enabled_sockets:
+        continue
+      if mangohud.send_logging_command(socket_name, True):
+        self.enabled_sockets.add(socket_name)
+        if self.logging_started_at is None:
+          self.logging_started_at = time.time()
+          self.logging_started_monotonic = now
+          decky_plugin.logger.info("Auto TDP started MangoHud telemetry logging")
+
+    if self.logging_started_at is None:
+      return
+
+    latest_log = mangohud.find_latest_log(self.logging_started_at - 2.0)
+    if latest_log and latest_log != self.log_path:
+      self.log_path = latest_log
+      self.csv_tail = MangoHudCsvTail()
+      decky_plugin.logger.info(f"Auto TDP reading MangoHud log: {latest_log}")
+
+  def _read_samples_locked(self, now):
+    if not self.log_path:
+      return
+
+    samples = self.csv_tail.read_new(self.log_path)
+    if samples:
+      self.pending_samples.extend(samples)
+      self.last_sample_at = now
+
+  def _process_samples_locked(self, now):
+    if not self.pending_samples:
+      return
+    if now - self.last_control_at < CONTROL_INTERVAL_SECONDS:
+      return
+
+    samples = self.pending_samples
+    self.pending_samples = []
+    self.last_control_at = now
+
+    fps_values = [sample.fps for sample in samples if sample.fps > 0]
+    if not fps_values:
+      return
+
+    actual_fps = sum(fps_values) / len(fps_values)
+    desired_spl = self.controller.update(actual_fps)
+    self._apply_spl_locked(desired_spl)
+
+  def _handle_telemetry_health_locked(self, now):
+    if self.logging_started_monotonic is None:
+      return
+
+    if self.last_sample_at is None:
+      if now - self.logging_started_monotonic > LOG_START_TIMEOUT_SECONDS:
+        decky_plugin.logger.warning(
+          "Auto TDP did not receive MangoHud telemetry; restoring profile TDP"
+        )
+        self._restore_profile_after_failure_locked()
+      return
+
+    if now - self.last_sample_at > TELEMETRY_STALE_SECONDS:
+      decky_plugin.logger.warning(
+        "Auto TDP MangoHud telemetry became stale; restoring profile TDP"
+      )
+      self._restore_profile_after_failure_locked()
+
+  def _restore_profile_after_failure_locked(self):
+    self.enabled = False
+    self._stop_logging_locked()
+    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+      time.monotonic() - self.last_write_at
+    )
+    if remaining > 0:
+      time.sleep(remaining)
+    self._restore_profile_locked()
+    self.controller = None
+    self.pending_samples = []
+    self.logging_started_at = None
+    self.logging_started_monotonic = None
+    self.last_sample_at = None
+    # Allow a later explicit profile application to retry telemetry startup.
+    self.signature = None
+
+  def _run(self):
+    while not self.shutdown_event.wait(TELEMETRY_POLL_SECONDS):
+      try:
+        with self.lock:
+          if not self.enabled:
+            continue
+          now = time.monotonic()
+          self._discover_logging_locked(now)
+          self._read_samples_locked(now)
+          self._handle_telemetry_health_locked(now)
+          if self.enabled:
+            self._process_samples_locked(now)
+      except Exception as error:
+        decky_plugin.logger.error(f"Auto TDP worker error: {error}")
+
+
+_service = AutoTdpControllerService()
+
+
+def start():
+  _service.start()
+
+
+def configure(profile, profile_id="default"):
+  if not bool((profile or {}).get("autoTdpEnabled", False)):
+    # A changed profile with Auto TDP disabled must stop the previous
+    # controller before normal profile application writes its own TDP.
+    if _service.enabled:
+      _service.stop(restore=False)
+    return False
+  return _service.configure(profile, profile_id)
+
+
+def shutdown():
+  _service.shutdown()
