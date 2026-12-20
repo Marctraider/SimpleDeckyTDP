@@ -619,9 +619,12 @@ def resume():
   _service.resume()
 
 
-def is_enabled():
+def owns_tdp():
   with _service.lock:
-    return _service.enabled
+    return bool(
+      _service.profile
+      and _service.profile.get("autoTdpEnabled", False)
+    )
 
 
 def shutdown():
