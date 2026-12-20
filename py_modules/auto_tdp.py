@@ -231,6 +231,7 @@ class AutoTdpControllerService:
     self.enabled_sockets = set()
     self.failure_count = 0
     self.pending_restore = None
+    self.logging_restart_attempted = False
 
   def start(self):
     with self.lock:
@@ -368,6 +369,12 @@ class AutoTdpControllerService:
       except Exception as error:
         self.enabled = False
         self.controller = None
+        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+          time.monotonic() - self.last_write_at
+        )
+        if self.last_write_at and remaining > 0:
+          time.sleep(remaining)
+        self.signature = None
         decky_plugin.logger.error(f"Auto TDP could not be enabled: {error}")
         return False
 
@@ -500,6 +507,21 @@ class AutoTdpControllerService:
     if self.logging_started_monotonic is None:
       return
 
+    last_activity = self.last_sample_at or self.logging_started_monotonic
+    if (
+      now - last_activity > 2.5
+      and not self.logging_restart_attempted
+    ):
+      restarted = mangohud.set_logging(True)
+      self.logging_restart_attempted = True
+      if restarted:
+        self.logging_started_at = time.time() - 1.0
+        self.log_path = None
+        self.csv_tail = MangoHudCsvTail()
+        decky_plugin.logger.warning(
+          "Auto TDP restarted MangoHud logging after a telemetry stall"
+        )
+
     if self.last_sample_at is None:
       if now - self.logging_started_monotonic > LOG_START_TIMEOUT_SECONDS:
         decky_plugin.logger.warning(
@@ -531,6 +553,21 @@ class AutoTdpControllerService:
     # Allow a later explicit profile application to retry telemetry startup.
     self.signature = None
 
+  def resume(self):
+    """Reacquire MangoHud logging after suspend/resume."""
+    with self.lock:
+      if not self.enabled:
+        return
+      self._stop_logging_locked()
+      self.logging_started_at = None
+      self.logging_started_monotonic = None
+      self.last_sample_at = None
+      self.log_path = None
+      self.csv_tail = MangoHudCsvTail()
+      self.pending_samples = []
+      self.last_control_at = time.monotonic()
+      self.logging_restart_attempted = False
+
   def _run(self):
     while not self.shutdown_event.wait(TELEMETRY_POLL_SECONDS):
       try:
@@ -561,7 +598,12 @@ def configure(profile, profile_id="default"):
     if _service.enabled:
       _service.stop(restore=False)
     return False
+  _service.start()
   return _service.configure(profile, profile_id)
+
+
+def resume():
+  _service.resume()
 
 
 def shutdown():
