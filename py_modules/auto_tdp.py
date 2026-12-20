@@ -412,6 +412,9 @@ class AutoTdpControllerService:
         f"Auto TDP TDP write failed ({self.failure_count}/3): {error}"
       )
       return False
+    finally:
+      # Start the cooldown after all Lenovo WMI writes and verification finish.
+      self.last_write_at = time.monotonic()
 
   def _restore_profile_locked(self):
     if not self.profile:
