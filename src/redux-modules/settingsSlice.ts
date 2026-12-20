@@ -66,6 +66,8 @@ export type TdpProfile = {
   fpsLimitEnabled?: boolean;
   fpsLimit?: number;
   fpsLimitMethod?: "early" | "late";
+  autoTdpEnabled?: boolean;
+  autoTdpTargetFps?: number;
 };
 
 export type TdpProfiles = {
@@ -92,6 +94,7 @@ export interface SettingsState extends TdpRangeState, PollState, GpuState {
   advanced: Record<string, unknown>;
   pluginVersionNum: string;
   supportsCustomAcPowerManagement?: boolean;
+  supportsAutoTdp?: boolean;
   cpuVendor?: string;
   isAcPower?: boolean;
   systemLanguage?: string;
@@ -119,6 +122,8 @@ const initialState: SettingsState = {
       fpsLimitEnabled: false,
       fpsLimit: 60,
       fpsLimitMethod: "late",
+      autoTdpEnabled: false,
+      autoTdpTargetFps: 60,
       cpuBoost: true,
       gpuMode: GpuModes.BALANCE,
       minGpuFrequency: undefined,
@@ -231,6 +236,7 @@ export const settingsSlice = createSlice({
         advancedOptions,
         pluginVersionNum,
         supportsCustomAcPowerManagement,
+        supportsAutoTdp,
         cpuVendor,
         systemLanguage,
       } = action.payload;
@@ -238,6 +244,7 @@ export const settingsSlice = createSlice({
       state.cpuVendor = cpuVendor;
       state.systemLanguage = systemLanguage;
       state.supportsCustomAcPowerManagement = supportsCustomAcPowerManagement;
+      state.supportsAutoTdp = supportsAutoTdp || false;
       state.minTdp = action.payload.minTdp || MIN_TDP_RANGE;
       state.maxTdp = action.payload.maxTdp || DEFAULT_MAX_TDP_FALLBACK;
       state.enableTdpProfiles = action.payload.enableTdpProfiles || false;
@@ -362,6 +369,14 @@ export const settingsSlice = createSlice({
     ) => {
       const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
       set(state.tdpProfiles, `${profileId}.fpsLimitMethod`, action.payload);
+    },
+    setAutoTdpEnabled: (state, action: PayloadAction<boolean>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.autoTdpEnabled`, action.payload);
+    },
+    setAutoTdpTargetFps: (state, action: PayloadAction<number>) => {
+      const profileId = state.enableTdpProfiles ? state.currentGameId : "default";
+      set(state.tdpProfiles, `${profileId}.autoTdpTargetFps`, action.payload);
     },
     setEnableTdpProfiles: (state, action: PayloadAction<boolean>) => {
       state.enableTdpProfiles = action.payload;
@@ -602,6 +617,9 @@ export const acPowerSelector = (state: RootState) => state.settings.isAcPower;
 export const supportsCustomAcPowerSelector = (state: RootState) =>
   state.settings.supportsCustomAcPowerManagement;
 
+export const supportsAutoTdpSelector = (state: RootState) =>
+  Boolean(state.settings.supportsAutoTdp);
+
 function handleAdvancedOptionsEdgeCases(
   state: SettingsState,
   statePath: string,
@@ -714,6 +732,8 @@ export const {
   setFpsLimitEnabled,
   setFpsLimit,
   setFpsLimitMethod,
+  setAutoTdpEnabled,
+  setAutoTdpTargetFps,
   updateEpp,
   setAcPower,
 } = settingsSlice.actions;
