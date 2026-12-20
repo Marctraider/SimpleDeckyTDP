@@ -305,12 +305,11 @@ class AutoTdpControllerService:
 
       # Do not let a profile transition cause a second Lenovo WMI write inside
       # the 1.01-second minimum interval after the previous Auto TDP write.
-      if was_enabled:
-        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-          time.monotonic() - self.last_write_at
-        )
-        if remaining > 0:
-          time.sleep(remaining)
+      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+        time.monotonic() - self.last_write_at
+      )
+      if self.last_write_at and remaining > 0:
+        time.sleep(remaining)
 
       self.signature = signature
       self.profile_id = str(profile_id)
@@ -429,14 +428,13 @@ class AutoTdpControllerService:
       was_enabled = self.enabled
       self.enabled = False
       self._stop_logging_locked()
-      if was_enabled:
-        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-          time.monotonic() - self.last_write_at
-        )
-        if remaining > 0:
-          time.sleep(remaining)
-        if restore:
-          self._restore_profile_locked()
+      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+        time.monotonic() - self.last_write_at
+      )
+      if self.last_write_at and remaining > 0:
+        time.sleep(remaining)
+      if restore and was_enabled:
+        self._restore_profile_locked()
       self.controller = None
       self.pending_samples = []
       self.log_path = None
@@ -444,6 +442,19 @@ class AutoTdpControllerService:
       self.logging_started_monotonic = None
       self.last_sample_at = None
       self.signature = None
+      self.profile = None
+
+  def deactivate_for_manual_write(self):
+    """Stop Auto TDP and honor its write cooldown before applying a profile."""
+    with self.lock:
+      if self.enabled or self.profile is not None:
+        self.stop(restore=False)
+        return
+      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+        time.monotonic() - self.last_write_at
+      )
+      if self.last_write_at and remaining > 0:
+        time.sleep(remaining)
 
   def shutdown(self):
     self.shutdown_event.set()
@@ -598,8 +609,7 @@ def configure(profile, profile_id="default"):
   if not bool((profile or {}).get("autoTdpEnabled", False)):
     # A changed profile with Auto TDP disabled must stop the previous
     # controller before normal profile application writes its own TDP.
-    if _service.enabled:
-      _service.stop(restore=False)
+    _service.deactivate_for_manual_write()
     return False
   _service.start()
   return _service.configure(profile, profile_id)
