@@ -124,8 +124,8 @@ class HandheldCompanionStyleController:
   def __init__(self, minimum_spl, maximum_spl, target_fps, spl_increment=1):
     if minimum_spl <= 0 or maximum_spl < minimum_spl:
       raise ValueError("Invalid Auto TDP SPL range")
-    if target_fps < 1 or target_fps > 144:
-      raise ValueError("Auto TDP target FPS must be between 1 and 144")
+    if target_fps < 5 or target_fps > 144:
+      raise ValueError("Auto TDP target FPS must be between 5 and 144")
     if not math.isfinite(float(spl_increment)) or float(spl_increment) <= 0:
       raise ValueError("Auto TDP SPL increment must be positive")
 
@@ -190,7 +190,9 @@ class HandheldCompanionStyleController:
     if not math.isfinite(actual_fps) or actual_fps <= 0:
       return self.spl
 
-    actual_fps = min(500.0, max(5.0, actual_fps))
+    # The input has already been checked as finite and positive. Do not clamp
+    # low readings to 5 FPS: at a 5 FPS target that would hide a real miss.
+    actual_fps = min(500.0, actual_fps)
     dipper = self._dipper(actual_fps)
     error = self.target_fps - actual_fps - dipper
     lower_limit = -100.0 if actual_fps >= 2.5 * self.target_fps else -5.0
@@ -325,8 +327,8 @@ class AutoTdpControllerService:
 
     if spl <= 0:
       raise ValueError("Auto TDP requires a valid profile SPL")
-    if not 1 <= target_fps <= 144:
-      raise ValueError("Auto TDP target FPS must be between 1 and 144")
+    if not 5 <= target_fps <= 144:
+      raise ValueError("Auto TDP target FPS must be between 5 and 144")
 
     return spl, sppt_offset, fppt_offset, target_fps
 
@@ -372,7 +374,22 @@ class AutoTdpControllerService:
 
     with self.lock:
       if signature == self.signature:
-        return self.owns_profile
+        # A telemetry failure leaves the service owning the profile but no
+        # longer adapting. A subsequent profile-application event (for
+        # example, launching another game while per-game profiles are off)
+        # should retry telemetry rather than treating the old ownership as
+        # proof that the controller is still running.
+        retry_after_telemetry_failure = (
+          enabled
+          and self.owns_profile
+          and not self.enabled
+          and self.telemetry_failure_reason is not None
+        )
+        if not retry_after_telemetry_failure:
+          return self.owns_profile
+        decky_plugin.logger.info(
+          f"Auto TDP retrying profile {profile_id} after telemetry fallback"
+        )
 
       was_owned = self.owns_profile
       if self.enabled or was_owned:
