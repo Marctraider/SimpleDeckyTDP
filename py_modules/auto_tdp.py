@@ -895,8 +895,8 @@ class AutoTdpControllerService:
     self.logging_started_at = None
     self.logging_started_monotonic = None
     self.last_sample_at = None
-    self.log_path = None
-    self.csv_tail = MangoHudCsvTail()
+    # Keep the existing CSV reader offset. If MangoHud resumes appending to
+    # the same file, old rows must not be replayed as fresh telemetry.
     self.logging_restart_attempted = False
     self.telemetry_recovery_retry_at = (
       time.monotonic() + TELEMETRY_RECOVERY_RETRY_SECONDS
@@ -907,8 +907,8 @@ class AutoTdpControllerService:
     self.logging_started_at = None
     self.logging_started_monotonic = None
     self.last_sample_at = None
-    self.log_path = None
-    self.csv_tail = MangoHudCsvTail()
+    # Preserve the tail offset across a logging restart to avoid reprocessing
+    # old rows from the same MangoHud CSV file.
     self.pending_samples = []
     self.logging_restart_attempted = False
     self.telemetry_recovery_retry_at = now + TELEMETRY_RECOVERY_RETRY_SECONDS
