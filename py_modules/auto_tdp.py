@@ -354,7 +354,7 @@ class AutoTdpControllerService:
     }
     return minimum, int(firmware_max), max(1, int(spl_increment or 1)), ranges
 
-  def configure(self, profile, profile_id="default"):
+  def configure(self, profile, profile_id="default", retry_after_failure=False):
     profile = profile or {}
     try:
       spl, sppt_offset, fppt_offset, target_fps = self._profile_values(profile)
@@ -385,7 +385,7 @@ class AutoTdpControllerService:
           and not self.enabled
           and self.telemetry_failure_reason is not None
         )
-        if not retry_after_telemetry_failure:
+        if not retry_after_telemetry_failure or not retry_after_failure:
           return self.owns_profile
         decky_plugin.logger.info(
           f"Auto TDP retrying profile {profile_id} after telemetry fallback"
@@ -961,14 +961,14 @@ def start():
   _service.start()
 
 
-def configure(profile, profile_id="default"):
+def configure(profile, profile_id="default", retry_after_failure=False):
   if not bool((profile or {}).get("autoTdpEnabled", False)):
     # A changed profile with Auto TDP disabled must stop the previous
     # controller before normal profile application writes its own TDP.
     _service.deactivate_for_manual_write()
     return False
   _service.start()
-  return _service.configure(profile, profile_id)
+  return _service.configure(profile, profile_id, retry_after_failure)
 
 
 def resume():
