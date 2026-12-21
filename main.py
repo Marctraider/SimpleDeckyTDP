@@ -242,7 +242,7 @@ class Plugin:
       return
     settings = get_saved_settings()
     max_tdp = settings.get('maxTdp')
-    if (max_tdp and max_tdp > 10):
+    if isinstance(max_tdp, (int, float)) and max_tdp > 0:
       cpu_utils.set_tdp(max_tdp)
 
   async def ota_update(self):
