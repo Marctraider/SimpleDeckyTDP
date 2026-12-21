@@ -11,13 +11,14 @@ export const TdpSlider = ({ disabled = false }: { disabled?: boolean }) => {
   const [minTdp, maxTdp] = useTdpRange();
   const setTdp = useSetTdp();
   const { tdp } = useSelector(getCurrentTdpInfoSelector);
+  const displayedTdp = Math.max(minTdp, Math.min(maxTdp, Number(tdp)));
 
   return (
     <>
       <DeckyRow>
         <ErrorBoundary title="TDP Slider">
           <DeckySlider
-            value={tdp}
+            value={displayedTdp}
             label={t('TDP_SLIDER_LABEL', 'TDP (Watts)')}
             min={minTdp}
             max={maxTdp}
