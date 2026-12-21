@@ -197,11 +197,6 @@ class HandheldCompanionStyleController:
     error = min(15.0, max(lower_limit, error))
 
     adjustment = error * self.spl / actual_fps * 0.9
-    if adjustment < 0:
-      # HC-style power seeking, but make reductions deliberately gradual:
-      # one 100 mW notch per control interval. Positive corrections retain
-      # the stronger FPS-error response below the setpoint.
-      adjustment = max(adjustment, -self.spl_increment)
     if self.previous_fps is None:
       damper = 0.0
       self.previous_fps = actual_fps
@@ -211,8 +206,15 @@ class HandheldCompanionStyleController:
       damper = self.spl / actual_fps * -0.1 * derivative
       self.previous_fps = actual_fps
 
+    total_adjustment = adjustment + damper
+    if total_adjustment < 0:
+      # Limit the complete downward correction (including HC's derivative
+      # damper) to one 100 mW notch per 1.01-second control interval.
+      # Positive corrections remain unthrottled for rapid FPS recovery.
+      total_adjustment = max(total_adjustment, -self.spl_increment)
+
     if not self.first_sample:
-      self.spl += adjustment + damper
+      self.spl += total_adjustment
     else:
       self.first_sample = False
 
@@ -740,7 +742,10 @@ class AutoTdpControllerService:
     if not fps_values:
       return
 
-    actual_fps = sum(fps_values) / len(fps_values)
+    # HC uses the current FPS reading rather than averaging an entire
+    # one-second batch. The latest MangoHud sample preserves fast response to
+    # menu-to-game FPS drops; the controller's rolling history smooths dips.
+    actual_fps = fps_values[-1]
     desired_spl = self.controller.update(actual_fps)
     self._apply_spl_locked(desired_spl)
     if self.failure_count >= 3:
