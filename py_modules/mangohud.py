@@ -11,6 +11,13 @@ MANAGED_HEADER = "# Managed by SimpleDeckyTDP: FPS limiter"
 AUTO_TDP_HEADER = "# Managed by SimpleDeckyTDP: Auto TDP telemetry"
 AUTO_TDP_CONTROL = "control=SimpleDeckyTDP-%p"
 AUTO_TDP_LOG_INTERVAL = "log_interval=250"
+# Rotate long-running CSV sessions every six hours. Auto TDP detects the
+# logger's stop and starts a fresh CSV without interrupting the controller.
+AUTO_TDP_LOG_DURATION_SECONDS = 6 * 60 * 60
+AUTO_TDP_LOG_DURATION = f"log_duration={AUTO_TDP_LOG_DURATION_SECONDS}"
+MAX_LOG_AGE_SECONDS = 14 * 24 * 60 * 60
+MAX_LOG_DIRECTORY_BYTES = 256 * 1024 * 1024
+MAX_LOG_FILES = 80
 
 
 def get_config_path():
@@ -80,6 +87,75 @@ def set_logging(enabled):
     1 for name in get_control_sockets()
     if send_logging_command(name, enabled)
   )
+
+
+def cleanup_logs(active_path=None):
+  """Keep the Auto TDP CSV directory bounded by age, size and file count.
+
+  The currently-written CSV is excluded. MangoHud rotates that file every
+  six hours via log_duration, so at most one bounded active file is retained.
+  """
+  log_dir = get_log_directory()
+  active_path = os.path.abspath(active_path) if active_path else None
+  now = __import__("time").time()
+  cutoff = now - MAX_LOG_AGE_SECONDS
+
+  try:
+    entries = []
+    with os.scandir(log_dir) as directory:
+      for entry in directory:
+        if (
+          not entry.name.lower().endswith(".csv")
+          or not entry.is_file(follow_symlinks=False)
+        ):
+          continue
+        try:
+          stat = entry.stat(follow_symlinks=False)
+        except OSError:
+          continue
+        entries.append({
+          "path": os.path.abspath(entry.path),
+          "mtime": stat.st_mtime,
+          "size": stat.st_size,
+        })
+  except OSError:
+    return 0
+
+  removed = 0
+  retained = []
+  for item in entries:
+    if item["path"] != active_path and item["mtime"] < cutoff:
+      try:
+        os.unlink(item["path"])
+        removed += 1
+        continue
+      except OSError:
+        pass
+    retained.append(item)
+
+  total_bytes = sum(item["size"] for item in retained)
+  retained_count = len(retained)
+  for item in sorted(retained, key=lambda value: value["mtime"]):
+    if (
+      total_bytes <= MAX_LOG_DIRECTORY_BYTES
+      and retained_count <= MAX_LOG_FILES
+    ):
+      break
+    if item["path"] == active_path:
+      continue
+    try:
+      os.unlink(item["path"])
+      total_bytes -= item["size"]
+      retained_count -= 1
+      removed += 1
+    except OSError:
+      continue
+
+  if removed:
+    decky_plugin.logger.info(
+      f"Auto TDP removed {removed} old/excess MangoHud CSV log file(s)"
+    )
+  return removed
 
 
 def find_latest_log(after_timestamp=0):
@@ -183,6 +259,7 @@ def apply_profile(profile):
     and not _is_active_flag(line, "no_display")
     and not _is_active_option(line, "control")
     and not _is_active_option(line, "log_interval")
+    and not _is_active_option(line, "log_duration")
     and not _is_active_option(line, "output_folder")
     and line.strip() != MANAGED_HEADER
     and line.strip() != AUTO_TDP_HEADER
@@ -199,6 +276,7 @@ def apply_profile(profile):
     f"{AUTO_TDP_HEADER}\n"
     f"{AUTO_TDP_CONTROL}\n"
     f"{AUTO_TDP_LOG_INTERVAL}\n"
+    f"{AUTO_TDP_LOG_DURATION}\n"
     f"output_folder={log_dir}\n"
   )
 
