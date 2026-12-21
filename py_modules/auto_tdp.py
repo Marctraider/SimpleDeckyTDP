@@ -27,6 +27,7 @@ CONTROL_INTERVAL_SECONDS = 1.01
 TELEMETRY_POLL_SECONDS = 0.25
 TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
+TELEMETRY_RECOVERY_RETRY_SECONDS = 5.0
 MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
 HISTORY_SIZE = 6
 RYZENADJ_TDP_INCREMENT_W = 0.1
@@ -297,6 +298,7 @@ class AutoTdpControllerService:
     self.session_started_monotonic = None
     self.no_socket_warned = False
     self.telemetry_failure_reason = None
+    self.telemetry_recovery_retry_at = None
 
   def start(self):
     with self.lock:
@@ -444,6 +446,7 @@ class AutoTdpControllerService:
       self.session_started_monotonic = time.monotonic() if enabled else None
       self.no_socket_warned = False
       self.telemetry_failure_reason = None
+      self.telemetry_recovery_retry_at = None
       self.last_applied_spl = None
 
       if not enabled:
@@ -741,6 +744,7 @@ class AutoTdpControllerService:
       self.signature = None
       self.profile = None
       self.telemetry_failure_reason = None
+      self.telemetry_recovery_retry_at = None
 
   def deactivate_for_manual_write(self):
     """Stop Auto TDP and honor its write cooldown before applying a profile."""
@@ -877,10 +881,9 @@ class AutoTdpControllerService:
       )
 
   def _restore_profile_after_failure_locked(self, reason):
-    # Auto TDP keeps ownership of the profile, but stops adapting. This avoids
-    # background polling repeatedly reapplying a fixed TDP or restarting a
-    # broken telemetry session. The user can toggle Auto TDP or change profile
-    # settings to start a fresh session.
+    # Keep the effective profile ceiling in place while telemetry recovers.
+    # Ownership remains with Auto TDP so ordinary profile polling cannot
+    # overwrite the safe fallback or restart the controller on every poll.
     self.enabled = False
     self.telemetry_failure_reason = reason
     self._stop_logging_locked()
@@ -892,6 +895,99 @@ class AutoTdpControllerService:
     self.logging_started_at = None
     self.logging_started_monotonic = None
     self.last_sample_at = None
+    self.log_path = None
+    self.csv_tail = MangoHudCsvTail()
+    self.logging_restart_attempted = False
+    self.telemetry_recovery_retry_at = (
+      time.monotonic() + TELEMETRY_RECOVERY_RETRY_SECONDS
+    )
+
+  def _schedule_telemetry_recovery_retry_locked(self, now, reason):
+    self._stop_logging_locked()
+    self.logging_started_at = None
+    self.logging_started_monotonic = None
+    self.last_sample_at = None
+    self.log_path = None
+    self.csv_tail = MangoHudCsvTail()
+    self.pending_samples = []
+    self.logging_restart_attempted = False
+    self.telemetry_recovery_retry_at = now + TELEMETRY_RECOVERY_RETRY_SECONDS
+    decky_plugin.logger.warning(
+      f"Auto TDP telemetry recovery will retry in "
+      f"{TELEMETRY_RECOVERY_RETRY_SECONDS:g}s: {reason}"
+    )
+
+  def _handle_telemetry_recovery_locked(self, now):
+    # In fallback mode, probe periodically rather than writing TDP repeatedly.
+    # Once MangoHud produces fresh samples, rebuild the controller at the
+    # profile SPL that was restored above and resume normal adaptation.
+    if self.logging_started_monotonic is None:
+      if (
+        self.telemetry_recovery_retry_at is not None
+        and now < self.telemetry_recovery_retry_at
+      ):
+        return
+
+      self.telemetry_recovery_retry_at = None
+      self._discover_logging_locked(now)
+      if self.logging_started_monotonic is None:
+        self.telemetry_recovery_retry_at = now + TELEMETRY_RECOVERY_RETRY_SECONDS
+        return
+    else:
+      self._discover_logging_locked(now)
+
+    self._read_samples_locked(now)
+
+    if self.last_sample_at is None:
+      if (
+        self.logging_started_monotonic is not None
+        and now - self.logging_started_monotonic > LOG_START_TIMEOUT_SECONDS
+      ):
+        self._schedule_telemetry_recovery_retry_locked(
+          now, "MangoHud did not produce FPS samples"
+        )
+      return
+
+    if now - self.last_sample_at > TELEMETRY_STALE_SECONDS:
+      self._schedule_telemetry_recovery_retry_locked(
+        now, "MangoHud recovery telemetry became stale"
+      )
+      return
+
+    if (
+      self.minimum_spl is None
+      or self.maximum_spl is None
+      or self.target_fps is None
+    ):
+      self._schedule_telemetry_recovery_retry_locked(
+        now, "Auto TDP controller limits are unavailable"
+      )
+      return
+
+    controller = HandheldCompanionStyleController(
+      self.minimum_spl,
+      self.maximum_spl,
+      self.target_fps,
+      spl_increment=self.spl_increment,
+    )
+    restored_spl = (
+      self.last_applied_spl
+      if self.last_applied_spl is not None
+      else self.maximum_spl
+    )
+    controller.spl = controller._quantize(restored_spl)
+    self.controller = controller
+    self.enabled = True
+    self.telemetry_failure_reason = None
+    self.telemetry_recovery_retry_at = None
+    self.failure_count = 0
+    self.last_control_at = now - CONTROL_INTERVAL_SECONDS
+    self.session_started_monotonic = now
+    decky_plugin.logger.info(
+      f"Auto TDP recovered MangoHud telemetry for profile {self.profile_id}; "
+      f"resuming at {controller.spl:g} W SPL"
+    )
+    self._process_samples_locked(now)
 
   def resume(self):
     """Reapply the profile ceiling after suspend, then reacquire telemetry."""
@@ -958,6 +1054,15 @@ class AutoTdpControllerService:
     """Keep normal telemetry polling light, but wake close to control/write deadlines."""
     with self.lock:
       if not self.enabled:
+        if (
+          self.owns_profile
+          and self.telemetry_failure_reason is not None
+          and self.logging_started_monotonic is None
+          and self.telemetry_recovery_retry_at is not None
+        ):
+          remaining = self.telemetry_recovery_retry_at - time.monotonic()
+          if remaining > 0:
+            return remaining
         return TELEMETRY_POLL_SECONDS
 
       now = time.monotonic()
@@ -983,6 +1088,8 @@ class AutoTdpControllerService:
       try:
         with self.lock:
           if not self.enabled:
+            if self.owns_profile and self.telemetry_failure_reason is not None:
+              self._handle_telemetry_recovery_locked(time.monotonic())
             continue
           now = time.monotonic()
           self._discover_logging_locked(now)
