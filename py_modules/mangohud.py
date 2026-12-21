@@ -378,11 +378,6 @@ def apply_profile(profile):
     "no_display\n"
     f"fps_limit={fps_limit}\n"
     f"fps_limit_method={method}\n"
-    f"{AUTO_TDP_HEADER}\n"
-    f"{AUTO_TDP_CONTROL}\n"
-    f"{AUTO_TDP_LOG_INTERVAL}\n"
-    f"{AUTO_TDP_LOG_DURATION}\n"
-    f"output_folder={log_dir}\n"
   )
 
   if content == existing_content:
