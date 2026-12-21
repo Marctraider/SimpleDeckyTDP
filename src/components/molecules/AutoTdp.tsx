@@ -58,7 +58,7 @@ const AutoTdp = () => {
   const statusLabel = !enabled
     ? null
     : status?.state === "active"
-      ? `Active · ${status.currentSpl ?? "—"} W SPL · ${status.splIncrement} W steps`
+      ? `Active · ${status.currentSpl ?? "—"} W SPL · firmware step ${status.splIncrement}`
       : status?.state === "waiting_for_mangohud"
         ? "Waiting for a MangoHud-enabled game; holding the profile SPL."
         : status?.state === "waiting_for_telemetry"
