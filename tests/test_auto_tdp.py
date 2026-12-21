@@ -228,6 +228,31 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.spl_increment, 1.0)
     self.assertEqual(service.pending_spl, 16.0)
 
+  def test_restore_writes_wmi_if_ryzenadj_fails(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.write_backend = "ryzenadj_mw"
+    service.firmware_spl_increment = 1.0
+    service.firmware_ranges = {
+      "spl": (5, 35),
+      "sppt": (5, 37),
+      "fppt": (5, 45),
+    }
+    service.sppt_offset = 3
+    service.fppt_offset = 6
+    service.profile = {"tdp": 20}
+    service.controller = auto_tdp.HandheldCompanionStyleController(
+      5, 20, 60, 0.1
+    )
+    ryzenadj.set_tdp_limits_mw.return_value = False
+    service._wait_for_write_cooldown_locked = Mock()
+
+    service._restore_profile_locked()
+
+    self.assertEqual(service.write_backend, "lenovo_wmi")
+    service._wait_for_write_cooldown_locked.assert_called_once()
+    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    self.assertEqual(service.last_applied_spl, 20.0)
+
   def test_cooldown_queues_latest_value_and_flushes_when_ready(self):
     service = auto_tdp.AutoTdpControllerService()
     service.enabled = True
