@@ -107,6 +107,49 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       self.assertNotIn(mangohud.MANGOAPP_LOG_BEGIN, content)
       self.assertNotIn("autostart_log=1", content)
 
+class MangoHudProfileTests(unittest.TestCase):
+  def test_apply_profile_writes_fps_limiter_without_legacy_telemetry(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_dir = os.path.join(directory, "MangoHud")
+      os.makedirs(config_dir)
+      config_path = os.path.join(config_dir, "MangoHud.conf")
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write("vsync=0\\nfps_limit=30\\nfps_limit_method=late\\n")
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), \\
+           patch.object(mangohud, "_target_user_owner", return_value=None):
+        result = mangohud.apply_profile({
+          "fpsLimitEnabled": True,
+          "fpsLimit": 45,
+          "fpsLimitMethod": "early",
+        })
+
+      self.assertEqual(result, config_path)
+      with open(config_path, "r", encoding="utf-8") as stream:
+        content = stream.read()
+
+      self.assertIn("vsync=0", content)
+      self.assertIn("fps_limit=45", content)
+      self.assertIn("fps_limit_method=early", content)
+      self.assertNotIn("autostart_log", content)
+      self.assertNotIn("output_folder", content)
+
+  def test_apply_profile_disables_fps_limit_when_profile_option_is_off(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write("fps_limit=60\\n")
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), \\
+           patch.object(mangohud, "_target_user_owner", return_value=None):
+        mangohud.apply_profile({"fpsLimitEnabled": False})
+
+      with open(config_path, "r", encoding="utf-8") as stream:
+        content = stream.read()
+
+      self.assertIn("fps_limit=0", content)
+      self.assertIn("fps_limit_method=late", content)
+
 
 if __name__ == "__main__":
   unittest.main()
