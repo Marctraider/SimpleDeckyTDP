@@ -388,15 +388,23 @@ class AutoTdpControllerTests(unittest.TestCase):
       {"spl": (5, 35), "sppt": (5, 37), "fppt": (5, 45)},
     ))
 
+    profile = {
+      "tdp": 20,
+      "spptOffset": 3,
+      "fpptOffset": 6,
+      "autoTdpEnabled": True,
+      "autoTdpTargetFps": 60,
+    }
+
+    # Routine polling must not repeatedly restart failed telemetry.
+    configured = service.configure(profile, "default")
+    self.assertTrue(configured)
+    self.assertFalse(service.enabled)
+    cpu_utils.set_tdp.assert_not_called()
+
+    # An intentional profile application (such as switching games) retries it.
     configured = service.configure(
-      {
-        "tdp": 20,
-        "spptOffset": 3,
-        "fpptOffset": 6,
-        "autoTdpEnabled": True,
-        "autoTdpTargetFps": 60,
-      },
-      "default",
+      profile, "default", retry_after_failure=True
     )
 
     self.assertTrue(configured)
