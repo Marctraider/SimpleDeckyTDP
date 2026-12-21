@@ -69,7 +69,7 @@ def find_mangoapp_config():
 
           with open(os.path.join(process_dir, "environ"), "rb") as stream:
             environment = stream.read()
-          for entry in environment.split(b"\\0"):
+          for entry in environment.split(b"\0"):
             if not entry.startswith(b"MANGOHUD_CONFIGFILE="):
               continue
             config_path = entry.split(b"=", 1)[1].decode("utf-8", errors="replace")
@@ -112,7 +112,7 @@ def _strip_mangoapp_logging_block(content):
       continue
     if not inside_block:
       lines.append(line)
-  return "\\n".join(lines)
+  return "\n".join(lines)
 
 
 def _write_mangoapp_config(config_path, content):
@@ -148,14 +148,14 @@ def enable_mangoapp_logging(log_dir=None, interval_ms=MANGOAPP_LOG_INTERVAL_MS):
       existing = stream.read()
 
     block = (
-      f"{MANGOAPP_LOG_BEGIN}\\n"
-      f"output_folder={log_dir}\\n"
-      "autostart_log=1\\n"
-      f"log_interval={int(interval_ms)}\\n"
-      f"{MANGOAPP_LOG_END}\\n"
+      f"{MANGOAPP_LOG_BEGIN}\n"
+      f"output_folder={log_dir}\n"
+      "autostart_log=1\n"
+      f"log_interval={int(interval_ms)}\n"
+      f"{MANGOAPP_LOG_END}\n"
     )
-    base = _strip_mangoapp_logging_block(existing).rstrip("\\n")
-    updated = (base + "\\n\\n" if base else "") + block
+    base = _strip_mangoapp_logging_block(existing).rstrip("\n")
+    updated = (base + "\n\n" if base else "") + block
     if updated != existing:
       _write_mangoapp_config(config_path, updated)
       decky_plugin.logger.info(
@@ -179,9 +179,9 @@ def disable_mangoapp_logging(config_path=None):
   try:
     with open(config_path, "r", encoding="utf-8") as stream:
       existing = stream.read()
-    updated = _strip_mangoapp_logging_block(existing).rstrip("\\n")
-    if existing.endswith("\\n") and updated:
-      updated += "\\n"
+    updated = _strip_mangoapp_logging_block(existing).rstrip("\n")
+    if existing.endswith("\n") and updated:
+      updated += "\n"
     if updated != existing:
       _write_mangoapp_config(config_path, updated)
     return True
