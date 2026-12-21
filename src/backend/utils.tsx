@@ -29,7 +29,6 @@ export enum AdvancedOptionsEnum {
   MAX_TDP_ON_RESUME = "maxTdpOnResume",
   MAX_TDP_ON_GAME_PROFILE_CHANGE = "maxTdpOnGameProfileChange",
   AC_POWER_PROFILES = "acPowerProfiles",
-  MAX_TDP_ON_AC_POWER = "maxTdpOnAcPower",
   USE_PLATFORM_PROFILE = "platformProfile",
   ENABLE_CHARGE_LIMIT = "enableChargeLimit",
   CHARGE_LIMIT = "chargeLimit",
