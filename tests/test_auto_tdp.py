@@ -518,6 +518,17 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.telemetry_failure_reason, "missing telemetry")
     service._restore_profile_locked.assert_called_once()
 
+  def test_manual_max_tdp_override_deactivates_without_restoring_profile(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.owns_profile = True
+    service.enabled = True
+    service.profile = {"tdp": 20}
+    service.stop = Mock()
+
+    service.deactivate_for_manual_write()
+
+    service.stop.assert_called_once_with(restore=False)
+
   def test_restore_after_fallback_uses_effective_profile_ceiling(self):
     service = auto_tdp.AutoTdpControllerService()
     service.profile = {"tdp": 25}
