@@ -41,6 +41,7 @@ device_utils = install_stub("device_utils", is_legion_go_2=lambda: True)
 mangohud = install_stub(
   "mangohud",
   set_logging=Mock(return_value=1),
+  cleanup_logs=Mock(return_value=0),
   get_control_sockets=Mock(return_value=[]),
   send_logging_command=Mock(return_value=True),
   find_latest_log=Mock(return_value=None),
@@ -121,6 +122,34 @@ class AutoTdpControllerTests(unittest.TestCase):
       minimum, 20, 60, increment
     )
     self.assertEqual(controller._quantize(5), 12)
+
+  def test_supported_maximum_respects_user_device_ceiling(self):
+    service = auto_tdp.AutoTdpControllerService()
+
+    with patch.object(
+      auto_tdp,
+      "get_saved_settings",
+      return_value={"minTdp": 8, "maxTdp": 18},
+    ):
+      minimum, maximum, increment, _ranges = service._supported_minimum()
+
+    self.assertEqual(minimum, 8)
+    self.assertEqual(maximum, 18)
+    self.assertEqual(increment, 1)
+
+  def test_reading_fps_samples_rearms_logging_recovery(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.log_path = "unused.csv"
+    service.logging_restart_attempted = True
+    service.csv_tail.read_new = Mock(
+      return_value=[auto_tdp.MangoHudSample(60)]
+    )
+
+    service._read_samples_locked(10.0)
+
+    self.assertFalse(service.logging_restart_attempted)
+    self.assertEqual(len(service.pending_samples), 1)
+    self.assertEqual(service.last_sample_at, 10.0)
 
   def test_controller_supports_firmware_and_milliwatt_steps(self):
     one_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 1)
@@ -406,7 +435,7 @@ class AutoTdpControllerTests(unittest.TestCase):
 
   def test_same_profile_retries_after_telemetry_fallback(self):
     service = auto_tdp.AutoTdpControllerService()
-    service.signature = ("default", True, 20, 3, 6, 60)
+    service.signature = ("default", True, 20, 3, 6, 60, 5, None)
     service.owns_profile = True
     service.enabled = False
     service.telemetry_failure_reason = "MangoHud telemetry became stale"
