@@ -134,6 +134,9 @@ class Plugin:
   async def get_lenovo_tdp_status(self):
     return lenovo.get_tdp_status()
 
+  async def get_auto_tdp_status(self):
+    return auto_tdp.get_status()
+
   async def persist_gpu(self, minGpuFrequency, maxGpuFrequency, gameId):
     plugin_utils.persist_gpu(minGpuFrequency, maxGpuFrequency, gameId)
 
