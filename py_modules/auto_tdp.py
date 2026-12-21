@@ -695,9 +695,9 @@ class AutoTdpControllerService:
           self._read_samples_locked(now)
           self._handle_telemetry_health_locked(now)
           if self.enabled:
-            self._flush_pending_write_locked()
-          if self.enabled:
             self._process_samples_locked(now)
+          if self.enabled:
+            self._flush_pending_write_locked()
       except Exception as error:
         decky_plugin.logger.error(f"Auto TDP worker error: {error}")
 
