@@ -31,9 +31,6 @@ const App: FC = memo(({}) => {
   const loading = useIsInitiallyLoading();
 
   const isDesktop = useIsDesktop();
-  const tdpControlEnabled = useAdvancedOption(
-    AdvancedOptionsEnum.ENABLE_TDP_CONTROL
-  );
   const maxTdpAcProfileEnabled = useSelector(
     maxTdpAcProfilesEnabledSelector
   )
@@ -48,18 +45,16 @@ const App: FC = memo(({}) => {
         <>
           <DeckySection>
             <TdpProfiles isDesktop={isDesktop} />
-            {tdpControlEnabled && <TdpSlider disabled={maxTdpAcProfileEnabled} />}
+            <TdpSlider disabled={maxTdpAcProfileEnabled} />
             {gpuControlEnabled && <Gpu />}
           </DeckySection>
           <PowerControl />
           <MangoHudFpsLimiter />
-          {tdpControlEnabled && supportsAutoTdp && <AutoTdp />}
-          {tdpControlEnabled && (
-            <>
-              <TdpRange />
-              <PollTdp />
-            </>
-          )}
+          {supportsAutoTdp && <AutoTdp />}
+          <>
+            <TdpRange />
+            <PollTdp />
+          </>
           <AdvancedOptions />
           {!isDesktop && (
             <ErrorBoundary title="OTA Updates">
