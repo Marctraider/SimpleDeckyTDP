@@ -232,6 +232,7 @@ class AutoTdpControllerService:
     self.controller = None
     self.minimum_spl = None
     self.maximum_spl = None
+    self.spl_increment = 1
     self.sppt_offset = 0
     self.fppt_offset = 0
     self.target_fps = 60
@@ -374,6 +375,7 @@ class AutoTdpControllerService:
           )
         self.minimum_spl = minimum_spl
         self.maximum_spl = maximum_spl
+        self.spl_increment = spl_increment
         self.sppt_offset = sppt_offset
         self.fppt_offset = fppt_offset
         self.target_fps = target_fps
@@ -392,7 +394,8 @@ class AutoTdpControllerService:
         self.owns_profile = True
         decky_plugin.logger.info(
           f"Auto TDP enabled for profile {self.profile_id}: "
-          f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS"
+          f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS "
+          f"(firmware SPL step {spl_increment} W)"
         )
         return True
       except Exception as error:
@@ -742,6 +745,7 @@ def get_status():
       "state": state,
       "currentSpl": _service.last_applied_spl,
       "targetFps": _service.target_fps,
+      "splIncrement": _service.spl_increment,
       "message": _service.telemetry_failure_reason,
     }
 
