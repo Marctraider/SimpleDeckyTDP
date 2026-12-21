@@ -26,6 +26,11 @@ const MangoHudFpsLimiter = () => {
   const enabled = Boolean(tdpProfile?.fpsLimitEnabled ?? false);
   const fpsLimit = Number(tdpProfile?.fpsLimit ?? 60);
   const method = tdpProfile?.fpsLimitMethod === "early" ? "early" : "late";
+  const autoTdpEnabled = Boolean(tdpProfile?.autoTdpEnabled ?? false);
+  const autoTdpTargetFps = Number(tdpProfile?.autoTdpTargetFps ?? 60);
+  const recommendedMinimumFpsLimit = Math.ceil(autoTdpTargetFps * 1.1);
+  const showAutoTdpHeadroomWarning =
+    enabled && autoTdpEnabled && fpsLimit < recommendedMinimumFpsLimit;
 
   return (
     <DeckySection title={t("MANGOHUD_FPS_LIMIT_TITLE", "MangoHud FPS Limiter")}>
@@ -57,6 +62,23 @@ const MangoHudFpsLimiter = () => {
               onChange={(value: number) => dispatch(setFpsLimit(value))}
             />
           </DeckyRow>
+          {showAutoTdpHeadroomWarning && (
+            <DeckyRow>
+              <div
+                style={{
+                  width: "100%",
+                  color: "#e5484d",
+                  fontSize: "12px",
+                  lineHeight: 1.4,
+                  padding: "4px 12px",
+                }}
+              >
+                {recommendedMinimumFpsLimit <= 144
+                  ? `Auto TDP targets ${autoTdpTargetFps} FPS. For at least 10% headroom, set the FPS limit to ${recommendedMinimumFpsLimit} FPS or higher. The current ${fpsLimit} FPS limit can hide available performance from Auto TDP.`
+                  : `Auto TDP targets ${autoTdpTargetFps} FPS. The 144 FPS limiter ceiling cannot provide the recommended 10% headroom; consider lowering the Auto TDP target or disabling the FPS limiter.`}
+              </div>
+            </DeckyRow>
+          )}
           <DeckyRow>
             <DeckySlider
               label={t("MANGOHUD_FPS_LIMIT_METHOD", "Limiter method")}
