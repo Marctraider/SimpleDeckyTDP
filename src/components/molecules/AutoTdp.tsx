@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   activeTdpProfileSelector,
@@ -11,6 +12,7 @@ import {
   DeckyToggle,
 } from "../atoms/DeckyFrontendLib";
 import t from "../../i18n/i18n";
+import { AutoTdpStatus, getAutoTdpStatus } from "../../backend/utils";
 
 const AutoTdp = () => {
   const dispatch = useDispatch();
@@ -18,6 +20,54 @@ const AutoTdp = () => {
 
   const enabled = Boolean(tdpProfile?.autoTdpEnabled ?? false);
   const targetFps = Number(tdpProfile?.autoTdpTargetFps ?? 60);
+  const [status, setStatus] = useState<AutoTdpStatus | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let requestInFlight = false;
+
+    if (!enabled) {
+      setStatus(null);
+      return;
+    }
+
+    const refreshStatus = async () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      try {
+        const nextStatus = await getAutoTdpStatus();
+        if (!disposed) setStatus(nextStatus);
+      } catch {
+        if (!disposed) setStatus(null);
+      } finally {
+        requestInFlight = false;
+      }
+    };
+
+    void refreshStatus();
+    const intervalId = window.setInterval(() => {
+      void refreshStatus();
+    }, 1500);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+    };
+  }, [enabled]);
+
+  const statusLabel = !enabled
+    ? null
+    : status?.state === "active"
+      ? `Active · ${status.currentSpl ?? "—"} W SPL · ${status.splIncrement} W steps`
+      : status?.state === "waiting_for_mangohud"
+        ? "Waiting for a MangoHud-enabled game; holding the profile SPL."
+        : status?.state === "waiting_for_telemetry"
+          ? "MangoHud logging started; waiting for FPS samples."
+          : status?.state === "fallback"
+            ? `Telemetry unavailable; holding profile SPL. ${status.message ?? ""}`
+            : status?.state === "disabled"
+              ? "Auto TDP could not take control; the fixed profile TDP is in use."
+              : "Starting Auto TDP…";
 
   return (
     <DeckySection title={t("AUTO_TDP_TITLE", "Auto TDP")}>
@@ -33,6 +83,20 @@ const AutoTdp = () => {
           highlightOnFocus
         />
       </DeckyRow>
+      {enabled && statusLabel && (
+        <DeckyRow>
+          <div
+            style={{
+              width: "100%",
+              fontSize: "12px",
+              opacity: 0.9,
+              padding: "2px 0",
+            }}
+          >
+            {statusLabel}
+          </div>
+        </DeckyRow>
+      )}
       {enabled && (
         <DeckyRow>
           <DeckySlider
