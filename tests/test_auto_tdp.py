@@ -1,6 +1,7 @@
 """Focused regression tests for Auto TDP's controller and safety paths."""
 
 import importlib
+import importlib.util
 import os
 import sys
 import tempfile
@@ -142,6 +143,20 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     self.assertGreater(result - 20.0, 1.0)
     self.assertEqual(result, 25.0)
+
+  def test_five_fps_minimum_does_not_hide_sub_five_fps_miss(self):
+    controller = auto_tdp.HandheldCompanionStyleController(5, 25, 5, 0.1)
+    controller.first_sample = False
+    controller.previous_fps = 5
+    controller.spl = 20.0
+
+    result = controller.update(2)
+
+    self.assertEqual(result, 25.0)
+
+  def test_controller_rejects_target_below_five_fps(self):
+    with self.assertRaises(ValueError):
+      auto_tdp.HandheldCompanionStyleController(5, 25, 4, 0.1)
 
   def test_milliwatt_limits_preserve_profile_boost_offsets(self):
     ranges = {
@@ -359,6 +374,37 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertAlmostEqual(service.spl_increment, 2.0)
     self.assertEqual(service.last_applied_spl, 20.0)
 
+  def test_same_profile_retries_after_telemetry_fallback(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.signature = ("default", True, 20, 3, 6, 60)
+    service.owns_profile = True
+    service.enabled = False
+    service.telemetry_failure_reason = "MangoHud telemetry became stale"
+    service.profile = {"tdp": 20}
+    service._supported_minimum = Mock(return_value=(
+      5,
+      35,
+      1,
+      {"spl": (5, 35), "sppt": (5, 37), "fppt": (5, 45)},
+    ))
+
+    configured = service.configure(
+      {
+        "tdp": 20,
+        "spptOffset": 3,
+        "fpptOffset": 6,
+        "autoTdpEnabled": True,
+        "autoTdpTargetFps": 60,
+      },
+      "default",
+    )
+
+    self.assertTrue(configured)
+    self.assertTrue(service.enabled)
+    self.assertTrue(service.owns_profile)
+    self.assertIsNone(service.telemetry_failure_reason)
+    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+
   def test_new_configuration_resets_logging_restart_guard(self):
     service = auto_tdp.AutoTdpControllerService()
     service.logging_restart_attempted = True
@@ -403,6 +449,25 @@ class AutoTdpControllerTests(unittest.TestCase):
     )
     self.assertEqual(service.telemetry_failure_reason, "missing telemetry")
     service._restore_profile_locked.assert_called_once()
+
+  def test_find_latest_log_ignores_mangohud_summary_csv(self):
+    path = os.path.join(PY_MODULES, "mangohud.py")
+    spec = importlib.util.spec_from_file_location("mangohud_real_for_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    with tempfile.TemporaryDirectory() as log_dir:
+      live_log = os.path.join(log_dir, "game_2026-12-21_12-00-00.csv")
+      summary_log = os.path.join(log_dir, "game_2026-12-21_12-00-00_summary.csv")
+      with open(live_log, "w", encoding="utf-8") as stream:
+        stream.write("fps,frametime\\n60,16.7\\n")
+      with open(summary_log, "w", encoding="utf-8") as stream:
+        stream.write("Average FPS,Average Frame Time\\n60,16.7\\n")
+      os.utime(live_log, (100, 100))
+      os.utime(summary_log, (200, 200))
+
+      with patch.object(module, "get_log_directory", return_value=log_dir):
+        self.assertEqual(module.find_latest_log(50), live_log)
 
   def test_csv_tail_reads_fps_and_frametime(self):
     tail = auto_tdp.MangoHudCsvTail()
