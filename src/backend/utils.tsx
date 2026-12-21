@@ -82,6 +82,7 @@ export enum ServerAPIMethods {
   SET_SETTING = "set_setting",
   GET_SETTINGS = "get_settings",
   GET_LENOVO_TDP_STATUS = "get_lenovo_tdp_status",
+  GET_AUTO_TDP_STATUS = "get_auto_tdp_status",
   LOG_INFO = "log_info",
   SET_TDP = "set_tdp",
   SAVE_TDP = "save_tdp",
@@ -117,6 +118,24 @@ export type LenovoTdpStatus = {
 export const getLenovoTdpStatus = callable<[], LenovoTdpStatus>(
   ServerAPIMethods.GET_LENOVO_TDP_STATUS,
 );
+
+export type AutoTdpStatus = {
+  state:
+    | "disabled"
+    | "waiting_for_mangohud"
+    | "waiting_for_telemetry"
+    | "active"
+    | "fallback";
+  currentSpl: number | null;
+  targetFps: number;
+  splIncrement: number;
+  message: string | null;
+};
+
+export const getAutoTdpStatus = callable<[], AutoTdpStatus>(
+  ServerAPIMethods.GET_AUTO_TDP_STATUS,
+);
+
 export const setSetting = ({
   name,
   value,
