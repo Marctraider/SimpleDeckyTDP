@@ -129,6 +129,7 @@ export type AutoTdpStatus = {
   currentSpl: number | null;
   targetFps: number;
   splIncrement: number;
+  writeBackend: "ryzenadj_mw" | "lenovo_wmi";
   message: string | null;
 };
 
