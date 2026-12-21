@@ -552,10 +552,13 @@ class AutoTdpControllerService:
       mangohud.set_logging(False)
     except Exception as error:
       decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
-    try:
-      mangohud.cleanup_logs(active_path=self.log_path)
-    except Exception as error:
-      decky_plugin.logger.warning(f"Auto TDP could not prune MangoHud logs: {error}")
+    if self.log_path:
+      try:
+        # Without a discovered path, do not risk deleting a CSV MangoHud may
+        # still be creating. The next discovered log will trigger pruning.
+        mangohud.cleanup_logs(active_path=self.log_path)
+      except Exception as error:
+        decky_plugin.logger.warning(f"Auto TDP could not prune MangoHud logs: {error}")
     self.enabled_sockets.clear()
 
   def _wait_for_write_cooldown_locked(self):
