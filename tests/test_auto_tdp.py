@@ -79,8 +79,9 @@ class AutoTdpControllerTests(unittest.TestCase):
     two_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 2)
 
     self.assertEqual(one_watt._quantize(16.4), 16)
-    self.assertIn(two_watt._quantize(16.4), (15, 17))
+    self.assertEqual(two_watt._quantize(16.4), 17)
     self.assertEqual(two_watt._quantize(5), 5)
+    self.assertEqual(two_watt._quantize(20), 19)
 
   def test_none_from_tdp_setter_is_a_failure(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -126,6 +127,26 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertTrue(service.enabled)
     self.assertTrue(service.owns_profile)
     decky_plugin.logger.warning.assert_called_once()
+
+  def test_initial_profile_spl_obeys_firmware_increment(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service._supported_minimum = Mock(return_value=(5, 35, 2))
+    service._apply_spl_locked = Mock(return_value=True)
+
+    configured = service.configure(
+      {
+        "tdp": 20,
+        "spptOffset": 3,
+        "fpptOffset": 6,
+        "autoTdpEnabled": True,
+        "autoTdpTargetFps": 60,
+      },
+      "step-profile",
+    )
+
+    self.assertTrue(configured)
+    service._apply_spl_locked.assert_called_once_with(19, force=True)
+    self.assertEqual(service.last_control_at > 0, True)
 
   def test_new_configuration_resets_logging_restart_guard(self):
     service = auto_tdp.AutoTdpControllerService()
