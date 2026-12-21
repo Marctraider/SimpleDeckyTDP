@@ -102,7 +102,7 @@ const AutoTdp = () => {
           <DeckySlider
             label={t("AUTO_TDP_TARGET_FPS", "Target FPS")}
             value={targetFps}
-            min={1}
+            min={5}
             max={144}
             step={1}
             valueSuffix=" FPS"
