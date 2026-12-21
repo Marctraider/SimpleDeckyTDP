@@ -202,7 +202,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(one_tenth._quantize(16.44), 16.4)
     self.assertEqual(one_tenth._quantize(16.46), 16.5)
 
-  def test_controller_drops_only_100mw_per_interval(self):
+  def test_controller_reduces_by_multiple_100mw_steps_when_fps_is_above_target(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
     controller.first_sample = False
     controller.previous_fps = 65
@@ -210,9 +210,10 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     result = controller.update(65)
 
-    self.assertAlmostEqual(result, 24.9)
+    self.assertAlmostEqual(result, 23.3)
+    self.assertAlmostEqual((25.0 - result) / 0.1, 17)
 
-  def test_derivative_damper_cannot_exceed_100mw_downward_step(self):
+  def test_derivative_damper_contributes_to_full_downward_correction(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
     controller.first_sample = False
     controller.previous_fps = 5
@@ -220,7 +221,35 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     result = controller.update(65)
 
-    self.assertAlmostEqual(result, 24.9)
+    self.assertAlmostEqual(result, 21.0)
+
+  def test_unchanged_setpoint_uses_mangoapp_sampling_cadence(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.controller = Mock(spl=20.0, update=Mock(return_value=20.0))
+    service.pending_samples = [auto_tdp.MangoHudSample(60)]
+    service._apply_spl_locked = Mock()
+
+    service._process_samples_locked(auto_tdp.CONTROL_INTERVAL_SECONDS)
+
+    self.assertEqual(
+      service.control_interval_seconds,
+      auto_tdp.FAST_CONTROL_INTERVAL_SECONDS,
+    )
+    service._apply_spl_locked.assert_called_once_with(20.0)
+
+  def test_changed_setpoint_uses_handheld_companion_write_cadence(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.controller = Mock(spl=20.0, update=Mock(return_value=19.0))
+    service.pending_samples = [auto_tdp.MangoHudSample(65)]
+    service._apply_spl_locked = Mock()
+
+    service._process_samples_locked(auto_tdp.CONTROL_INTERVAL_SECONDS)
+
+    self.assertEqual(
+      service.control_interval_seconds,
+      auto_tdp.CONTROL_INTERVAL_SECONDS,
+    )
+    service._apply_spl_locked.assert_called_once_with(19.0)
 
   def test_controller_recovers_much_faster_when_fps_drops(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
