@@ -158,6 +158,16 @@ class AutoTdpControllerTests(unittest.TestCase):
     with self.assertRaises(ValueError):
       auto_tdp.HandheldCompanionStyleController(5, 25, 4, 0.1)
 
+  def test_legacy_profile_target_below_five_is_migrated(self):
+    service = auto_tdp.AutoTdpControllerService()
+
+    values = service._profile_values({
+      "tdp": 20,
+      "autoTdpTargetFps": 3,
+    })
+
+    self.assertEqual(values[3], 5)
+
   def test_milliwatt_limits_preserve_profile_boost_offsets(self):
     ranges = {
       "spl": (5, 35),
