@@ -35,7 +35,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       config_path = os.path.join(directory, "mangohud.123")
       log_dir = os.path.join(directory, "auto-tdp-logs")
       with open(config_path, "w", encoding="utf-8") as stream:
-        stream.write("fps_limit=60\\nvsync=0\\n")
+        stream.write("fps_limit=60\nvsync=0\n")
 
       with patch.object(
         mangohud, "find_mangoapp_config", return_value=(config_path, None)
@@ -56,7 +56,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "mangohud.123")
       log_dir = os.path.join(directory, "auto-tdp-logs")
-      original = "fps_limit=45\\n"
+      original = "fps_limit=45\n"
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(original)
 
@@ -76,7 +76,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
 
         # Steam may regenerate its temporary config when overlay settings change.
         with open(config_path, "w", encoding="utf-8") as stream:
-          stream.write("fps_limit=30\\n")
+          stream.write("fps_limit=30\n")
 
         mangohud.enable_mangoapp_logging(log_dir, 250)
         with open(config_path, "r", encoding="utf-8") as stream:
@@ -91,7 +91,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       config_path = os.path.join(directory, "mangohud.123")
       log_dir = os.path.join(directory, "auto-tdp-logs")
       with open(config_path, "w", encoding="utf-8") as stream:
-        stream.write("fps_limit=60\\nvsync=0\\n")
+        stream.write("fps_limit=60\nvsync=0\n")
 
       with patch.object(
         mangohud, "find_mangoapp_config", return_value=(config_path, None)
