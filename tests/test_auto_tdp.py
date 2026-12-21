@@ -517,6 +517,18 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.telemetry_failure_reason, "missing telemetry")
     service._restore_profile_locked.assert_called_once()
 
+  def test_restore_after_fallback_uses_effective_profile_ceiling(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.profile = {"tdp": 25}
+    service.maximum_spl = 18.0
+    service.controller = None
+    service.write_backend = "ryzenadj_mw"
+    service._apply_spl_locked = Mock(return_value=True)
+
+    service._restore_profile_locked()
+
+    service._apply_spl_locked.assert_called_once_with(18.0, force=True)
+
   def test_find_latest_log_ignores_mangohud_summary_csv(self):
     path = os.path.join(PY_MODULES, "mangohud.py")
     spec = importlib.util.spec_from_file_location("mangohud_real_for_test", path)
@@ -535,6 +547,12 @@ class AutoTdpControllerTests(unittest.TestCase):
 
       with patch.object(module, "get_log_directory", return_value=log_dir):
         self.assertEqual(module.find_latest_log(50), live_log)
+        with patch.object(module, "MAX_LOG_DIRECTORY_BYTES", 10), patch.object(
+          module, "MAX_LOG_FILES", 10
+        ), patch.object(module, "MAX_LOG_AGE_SECONDS", 10**9):
+          module.cleanup_logs(active_path=live_log)
+        self.assertTrue(os.path.exists(live_log))
+        self.assertFalse(os.path.exists(summary_log)) is False
 
   def test_csv_tail_reads_fps_without_parsing_frametime(self):
     tail = auto_tdp.MangoHudCsvTail()
