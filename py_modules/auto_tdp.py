@@ -327,11 +327,7 @@ class AutoTdpControllerService:
 
       # Do not let a profile transition cause a second Lenovo WMI write inside
       # the 1.01-second minimum interval after the previous Auto TDP write.
-      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-        time.monotonic() - self.last_write_at
-      )
-      if self.last_write_at and remaining > 0:
-        time.sleep(remaining)
+      self._wait_for_write_cooldown_locked()
 
       self.signature = signature
       self.profile_id = str(profile_id)
@@ -405,11 +401,7 @@ class AutoTdpControllerService:
         self.controller = None
         self.profile = None
         self.pending_spl = None
-        remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-          time.monotonic() - self.last_write_at
-        )
-        if self.last_write_at and remaining > 0:
-          time.sleep(remaining)
+        self._wait_for_write_cooldown_locked()
         self.signature = None
         self.session_started_monotonic = None
         decky_plugin.logger.error(f"Auto TDP could not be enabled: {error}")
@@ -421,6 +413,16 @@ class AutoTdpControllerService:
     except Exception as error:
       decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
     self.enabled_sockets.clear()
+
+  def _wait_for_write_cooldown_locked(self):
+    """Wait until at least 1.01 seconds have elapsed after the last WMI sequence."""
+    while self.last_write_at:
+      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+        time.monotonic() - self.last_write_at
+      )
+      if remaining <= 0:
+        return
+      time.sleep(remaining)
 
   def _write_spl_now_locked(self, spl):
     limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
@@ -439,6 +441,8 @@ class AutoTdpControllerService:
       if actual_spl is None:
         raise RuntimeError("Lenovo WMI did not return the applied SPL")
       self.last_applied_spl = int(actual_spl)
+      actual_sppt = readback.get("sppt")
+      actual_fppt = readback.get("fppt")
       if self.controller is not None:
         # Keep the PID controller anchored to the value firmware actually
         # accepted, including any per-limit clamp performed by Lenovo.
@@ -446,8 +450,10 @@ class AutoTdpControllerService:
       self.failure_count = 0
       decky_plugin.logger.info(
         f"Auto TDP applied SPL/SPPT/FPPT "
-        f"{self.last_applied_spl}/{limits[1]}/{limits[2]} W "
-        f"(requested SPL {limits[0]} W)"
+        f"{self.last_applied_spl}/"
+        f"{actual_sppt if actual_sppt is not None else limits[1]}/"
+        f"{actual_fppt if actual_fppt is not None else limits[2]} W "
+        f"(requested {limits[0]}/{limits[1]}/{limits[2]} W)"
       )
       return True
     except Exception as error:
@@ -509,11 +515,7 @@ class AutoTdpControllerService:
       was_owned = self.owns_profile
       self.enabled = False
       self._stop_logging_locked()
-      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-        time.monotonic() - self.last_write_at
-      )
-      if self.last_write_at and remaining > 0:
-        time.sleep(remaining)
+      self._wait_for_write_cooldown_locked()
       if restore and was_owned:
         self._restore_profile_locked()
       self.owns_profile = False
@@ -535,11 +537,7 @@ class AutoTdpControllerService:
       if self.owns_profile or self.enabled or self.profile is not None:
         self.stop(restore=False)
         return
-      remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-        time.monotonic() - self.last_write_at
-      )
-      if self.last_write_at and remaining > 0:
-        time.sleep(remaining)
+      self._wait_for_write_cooldown_locked()
 
   def shutdown(self):
     self.shutdown_event.set()
@@ -663,11 +661,7 @@ class AutoTdpControllerService:
     self.enabled = False
     self.telemetry_failure_reason = reason
     self._stop_logging_locked()
-    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
-      time.monotonic() - self.last_write_at
-    )
-    if remaining > 0:
-      time.sleep(remaining)
+    self._wait_for_write_cooldown_locked()
     self.pending_spl = None
     self._restore_profile_locked()
     self.controller = None
