@@ -528,10 +528,44 @@ class AutoTdpControllerService:
       time.sleep(remaining)
 
   def _write_spl_now_locked(self, spl):
-    limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
     self.pending_spl = None
     self.last_write_at = time.monotonic()
     try:
+      if self.write_backend == "ryzenadj_mw":
+        limits_mw = profile_power_limits_mw(
+          spl,
+          self.sppt_offset,
+          self.fppt_offset,
+          self.firmware_ranges,
+        )
+        result = ryzenadj.set_tdp_limits_mw(*limits_mw)
+        if result is not True:
+          # Keep Auto TDP functional if RyzenAdj exists but cannot control this
+          # firmware/kernel. Switch to Lenovo's verified whole-watt interface.
+          self.write_backend = "lenovo_wmi"
+          self.spl_increment = self.firmware_spl_increment
+          self.controller.spl_increment = self.firmware_spl_increment
+          self.controller.spl = self.controller._quantize(spl)
+          self.pending_spl = self.controller.spl
+          self.last_applied_spl = None
+          self.failure_count = 0
+          decky_plugin.logger.warning(
+            "Auto TDP RyzenAdj write failed; switching to Lenovo WMI "
+            f"({self.firmware_spl_increment:g} W firmware steps)"
+          )
+          return None
+
+        self.last_applied_spl = round(limits_mw[0] / 1000.0, 3)
+        if self.controller is not None:
+          self.controller.spl = self.controller._quantize(self.last_applied_spl)
+        self.failure_count = 0
+        decky_plugin.logger.info(
+          f"Auto TDP applied RyzenAdj SPL/SPPT/FPPT "
+          f"{limits_mw[0]}/{limits_mw[1]}/{limits_mw[2]} mW"
+        )
+        return True
+
+      limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
       # Legion Go 2's WMI path returns an explicit bool. None must never be
       # treated as success (for example, when TDP control was disabled).
       result = cpu_utils.set_tdp(*limits)
@@ -543,20 +577,17 @@ class AutoTdpControllerService:
       actual_spl = readback.get("spl")
       if actual_spl is None:
         raise RuntimeError("Lenovo WMI did not return the applied SPL")
-      self.last_applied_spl = int(actual_spl)
+      self.last_applied_spl = float(actual_spl)
       actual_sppt = readback.get("sppt")
       actual_fppt = readback.get("fppt")
       if self.controller is not None:
-        # Keep the PID controller anchored to the value firmware actually
-        # accepted, including any per-limit clamp performed by Lenovo.
-        self.controller.spl = float(actual_spl)
+        self.controller.spl = self.controller._quantize(actual_spl)
       self.failure_count = 0
       decky_plugin.logger.info(
-        f"Auto TDP applied SPL/SPPT/FPPT "
-        f"{self.last_applied_spl}/"
+        f"Auto TDP applied WMI SPL/SPPT/FPPT "
+        f"{self.last_applied_spl:g}/"
         f"{actual_sppt if actual_sppt is not None else limits[1]}/"
-        f"{actual_fppt if actual_fppt is not None else limits[2]} W "
-        f"(requested {limits[0]}/{limits[1]}/{limits[2]} W)"
+        f"{actual_fppt if actual_fppt is not None else limits[2]} W"
       )
       return True
     except Exception as error:
@@ -566,25 +597,38 @@ class AutoTdpControllerService:
       )
       return False
     finally:
-      # The EC cooldown starts after all Lenovo WMI writes and verification.
+      # Enforce the minimum interval after the complete WMI/SMU write sequence.
       self.last_write_at = time.monotonic()
 
   def _apply_spl_locked(self, spl, force=False):
-    limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
-    if not force and self.last_applied_spl == limits[0]:
-      self.pending_spl = None
-      return True
+    target = (
+      self.controller._quantize(spl)
+      if self.controller is not None else float(spl)
+    )
+    if self.write_backend == "ryzenadj_mw":
+      if (
+        not force
+        and self.last_applied_spl is not None
+        and abs(float(self.last_applied_spl) - target) < self.spl_increment / 2
+      ):
+        self.pending_spl = None
+        return True
+    else:
+      limits = profile_power_limits(target, self.sppt_offset, self.fppt_offset)
+      if not force and self.last_applied_spl == limits[0]:
+        self.pending_spl = None
+        return True
+      target = limits[0]
 
-    self.pending_spl = limits[0]
+    self.pending_spl = target
     remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
       time.monotonic() - self.last_write_at
     )
     if self.last_write_at and remaining > 0:
-      # Keep only the newest controller target; the worker flushes it as soon
-      # as the EC cooldown expires instead of dropping this control update.
+      # Keep only the newest target until the EC-safe interval expires.
       return None
 
-    return self._write_spl_now_locked(limits[0])
+    return self._write_spl_now_locked(target)
 
   def _flush_pending_write_locked(self):
     if not self.enabled or self.pending_spl is None:
