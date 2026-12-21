@@ -33,9 +33,8 @@ RYZENADJ_TDP_INCREMENT_W = 0.1
 
 
 class MangoHudSample:
-  def __init__(self, fps, frametime_ms):
+  def __init__(self, fps):
     self.fps = float(fps)
-    self.frametime_ms = float(frametime_ms)
 
 
 class MangoHudCsvTail:
@@ -46,14 +45,12 @@ class MangoHudCsvTail:
     self.offset = 0
     self.pending = ""
     self.fps_index = None
-    self.frametime_index = None
     self.identity = None
 
   def reset(self):
     self.offset = 0
     self.pending = ""
     self.fps_index = None
-    self.frametime_index = None
 
   def read_new(self, path):
     path = Path(path)
@@ -92,28 +89,25 @@ class MangoHudCsvTail:
         continue
 
       normalized = [cell.strip().lower() for cell in row]
-      if self.fps_index is None or self.frametime_index is None:
-        if "fps" in normalized and "frametime" in normalized:
+      if self.fps_index is None:
+        if "fps" in normalized:
           self.fps_index = normalized.index("fps")
-          self.frametime_index = normalized.index("frametime")
         continue
 
-      required_index = max(self.fps_index, self.frametime_index)
-      if len(row) <= required_index:
+      if len(row) <= self.fps_index:
         continue
 
       try:
         fps = float(row[self.fps_index])
-        frametime = float(row[self.frametime_index])
       except (TypeError, ValueError):
         continue
 
-      if not math.isfinite(fps) or not math.isfinite(frametime):
-        continue
-      if fps <= 0 or frametime <= 0 or frametime > 10000:
+      if not math.isfinite(fps) or fps <= 0:
         continue
 
-      samples.append(MangoHudSample(fps, frametime))
+      # MangoHud also writes frametime to its CSV, but Auto TDP intentionally
+      # consumes only FPS. Frametime is neither parsed nor retained here.
+      samples.append(MangoHudSample(fps))
 
     return samples
 
