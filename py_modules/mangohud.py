@@ -2,6 +2,7 @@ import os
 import pwd
 import re
 import socket
+import time
 
 import decky_plugin
 
@@ -97,7 +98,7 @@ def cleanup_logs(active_path=None):
   """
   log_dir = get_log_directory()
   active_path = os.path.abspath(active_path) if active_path else None
-  now = __import__("time").time()
+  now = time.time()
   cutoff = now - MAX_LOG_AGE_SECONDS
 
   try:
