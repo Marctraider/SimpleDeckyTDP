@@ -13,7 +13,6 @@ import {
   getAdvancedOptionsInfoSelector,
   setAcPower,
   setCurrentGameInfo,
-  setReduxTdp,
 } from "./redux-modules/settingsSlice";
 import { resumeAction } from "./redux-modules/extraActions";
 import {
@@ -60,14 +59,6 @@ export const currentGameInfoListener = () => {
       // new currentGameId, dispatch to the store
       store.dispatch(setCurrentGameInfo(results));
 
-      if (
-        advanced[AdvancedOptionsEnum.AC_POWER_PROFILES] &&
-        advanced[AdvancedOptionsEnum.MAX_TDP_ON_AC_POWER] &&
-        isAcPower
-      ) {
-        // set max TDP on AC TDP Profile
-        store.dispatch(setReduxTdp(settings.maxTdp));
-      }
     }
   }, GAME_INFO_POLL_INTERVAL_MS);
 
