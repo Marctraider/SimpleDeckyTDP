@@ -981,7 +981,7 @@ class AutoTdpControllerService:
     self.telemetry_failure_reason = None
     self.telemetry_recovery_retry_at = None
     self.failure_count = 0
-    self.last_control_at = now - CONTROL_INTERVAL_SECONDS
+    self.last_control_at = now - CONTROL_INTERVAL_SECONDS - 0.01
     self.session_started_monotonic = now
     decky_plugin.logger.info(
       f"Auto TDP recovered MangoHud telemetry for profile {self.profile_id}; "
