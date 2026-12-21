@@ -548,6 +548,52 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.controller.previous_fps, 60)
     self.assertEqual(service.pending_samples, [])
 
+  def test_telemetry_recovery_does_not_replay_old_rows_from_same_csv(self):
+    tail = auto_tdp.MangoHudCsvTail()
+    with tempfile.NamedTemporaryFile(mode="wb", delete=False) as stream:
+      stream.write(b"fps,frametime\\n59,16.9\\n")
+      path = stream.name
+
+    try:
+      self.assertEqual(
+        [sample.fps for sample in tail.read_new(path)],
+        [59.0],
+      )
+
+      service = auto_tdp.AutoTdpControllerService()
+      service.enabled = False
+      service.owns_profile = True
+      service.telemetry_failure_reason = "MangoHud telemetry became stale"
+      service.minimum_spl = 5.0
+      service.maximum_spl = 20.0
+      service.spl_increment = 0.1
+      service.target_fps = 60
+      service.write_backend = "ryzenadj_mw"
+      service.last_applied_spl = 18.0
+      service.logging_started_monotonic = 10.0
+      service.logging_started_at = 100.0
+      service.log_path = path
+      service.csv_tail = tail
+
+      with patch.object(service, "_discover_logging_locked"):
+        service._handle_telemetry_recovery_locked(11.0)
+
+        # The existing 59 FPS row predates recovery and must not reactivate it.
+        self.assertFalse(service.enabled)
+        self.assertIsNone(service.last_sample_at)
+
+        with open(path, "ab") as stream:
+          stream.write(b"61,16.4\\n")
+
+        service._handle_telemetry_recovery_locked(12.1)
+
+      self.assertTrue(service.enabled)
+      self.assertIsNone(service.telemetry_failure_reason)
+      self.assertEqual(service.controller.previous_fps, 61)
+
+    finally:
+      os.unlink(path)
+
   def test_telemetry_recovery_waits_until_retry_deadline(self):
     service = auto_tdp.AutoTdpControllerService()
     service.enabled = False
