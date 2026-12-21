@@ -434,10 +434,20 @@ class AutoTdpControllerService:
         raise RuntimeError(
           f"Lenovo WMI did not confirm the requested limits (result={result!r})"
         )
-      self.last_applied_spl = limits[0]
+      readback = lenovo.read_current_tdp_values()
+      actual_spl = readback.get("spl")
+      if actual_spl is None:
+        raise RuntimeError("Lenovo WMI did not return the applied SPL")
+      self.last_applied_spl = int(actual_spl)
+      if self.controller is not None:
+        # Keep the PID controller anchored to the value firmware actually
+        # accepted, including any per-limit clamp performed by Lenovo.
+        self.controller.spl = float(actual_spl)
       self.failure_count = 0
       decky_plugin.logger.info(
-        f"Auto TDP applied SPL/SPPT/FPPT {limits[0]}/{limits[1]}/{limits[2]} W"
+        f"Auto TDP applied SPL/SPPT/FPPT "
+        f"{self.last_applied_spl}/{limits[1]}/{limits[2]} W "
+        f"(requested SPL {limits[0]} W)"
       )
       return True
     except Exception as error:
