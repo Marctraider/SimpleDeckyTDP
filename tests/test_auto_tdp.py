@@ -5,6 +5,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -558,10 +559,11 @@ class AutoTdpControllerTests(unittest.TestCase):
       oldest = os.path.join(log_dir, "oldest.csv")
       newer = os.path.join(log_dir, "newer.csv")
       active = os.path.join(log_dir, "active.csv")
+      base_mtime = time.time()
       for index, file_path in enumerate((oldest, newer, active)):
         with open(file_path, "wb") as stream:
           stream.write(b"1234")
-        os.utime(file_path, (1000 + index, 1000 + index))
+        os.utime(file_path, (base_mtime + index, base_mtime + index))
 
       with patch.object(module, "get_log_directory", return_value=log_dir), patch.object(
         module, "MAX_LOG_DIRECTORY_BYTES", 8
