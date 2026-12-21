@@ -277,6 +277,20 @@ def get_tdp_limit(suffix: str):
 
   return [min, max]
 
+
+def get_tdp_increment(suffix: str):
+  """Read the firmware-advertised integer step for a Lenovo TDP attribute."""
+  increment_path = f"{LENOVO_WMI_PATH}/{suffix}/scalar_increment"
+  try:
+    with open(increment_path, "r") as f:
+      increment = int(f.read().strip())
+    return max(1, increment)
+  except (OSError, TypeError, ValueError):
+    # Older firmware/driver combinations may not expose scalar_increment.
+    # The sysfs interface accepts integer values, so one is the safe fallback.
+    return 1
+
+
 def get_min_tdp(suffix: str):
   min_tdp = None
   if os.path.exists(f"{LENOVO_WMI_PATH}/{suffix}/min_value"):
