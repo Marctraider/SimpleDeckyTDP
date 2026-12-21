@@ -17,19 +17,13 @@ import { DeckySection } from "./components/atoms/DeckyFrontendLib";
 import { useIsDesktop } from "./hooks/desktopHooks";
 import { AdvancedOptionsEnum } from "./backend/utils";
 import { useAdvancedOption } from "./hooks/useAdvanced";
-import {
-  maxTdpAcProfilesEnabledSelector,
-  supportsAutoTdpSelector,
-} from "./redux-modules/settingsSlice";
+import { supportsAutoTdpSelector } from "./redux-modules/settingsSlice";
 
 const App: FC = memo(({}) => {
   // The Decky entrypoint owns the single initial settings fetch.
   const loading = useIsInitiallyLoading();
 
   const isDesktop = useIsDesktop();
-  const maxTdpAcProfileEnabled = useSelector(
-    maxTdpAcProfilesEnabledSelector
-  )
   const gpuControlEnabled = useAdvancedOption(
     AdvancedOptionsEnum.ENABLE_GPU_CONTROL
   );
@@ -41,12 +35,12 @@ const App: FC = memo(({}) => {
         <>
           <DeckySection>
             <TdpProfiles isDesktop={isDesktop} />
-            <TdpSlider disabled={maxTdpAcProfileEnabled} />
+            <TdpSlider />
             {gpuControlEnabled && <Gpu />}
           </DeckySection>
           <PowerControl />
           <MangoHudFpsLimiter />
-          {supportsAutoTdp && !maxTdpAcProfileEnabled && <AutoTdp />}
+          {supportsAutoTdp && <AutoTdp />}
           <>
             <TdpRange />
             <PollTdp />
