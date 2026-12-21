@@ -818,9 +818,9 @@ class AutoTdpControllerService:
     self.last_sample_at = None
 
   def resume(self):
-    """Reacquire MangoHud logging after suspend/resume."""
+    """Reapply the profile ceiling after suspend, then reacquire telemetry."""
     with self.lock:
-      if not self.enabled:
+      if not self.enabled or not self.profile:
         return
       self._stop_logging_locked()
       self.logging_started_at = None
@@ -834,6 +834,49 @@ class AutoTdpControllerService:
       self.last_control_at = time.monotonic()
       self.logging_restart_attempted = False
       self.no_socket_warned = False
+
+      # Suspend/resume may reset the firmware/SMU limits. Re-establish the
+      # profile maximum before the controller resumes making adjustments.
+      limits = profile_power_limits(
+        self.profile["tdp"],
+        self.sppt_offset,
+        self.fppt_offset,
+      )
+      self.last_write_at = time.monotonic()
+      try:
+        result = cpu_utils.set_tdp(*limits)
+        if result is not True:
+          raise RuntimeError(
+            f"Lenovo WMI did not confirm the resume ceiling (result={result!r})"
+          )
+        readback = lenovo.read_current_tdp_values()
+        actual_spl = readback.get("spl")
+        if actual_spl is None:
+          raise RuntimeError("Lenovo WMI did not return the resume SPL")
+        actual_spl = float(actual_spl)
+        self.maximum_spl = min(self.maximum_spl, actual_spl)
+        self.controller.maximum_spl = self.maximum_spl
+        self.controller.spl = self.controller._quantize(actual_spl)
+        self.controller.first_sample = True
+        self.controller.previous_fps = None
+        self.controller.history = deque([0.0] * HISTORY_SIZE, maxlen=HISTORY_SIZE)
+        self.controller.setpoint_met_counter = 0
+        self.controller.small_dip_counter = 0
+        self.last_applied_spl = (
+          None if self.write_backend == "ryzenadj_mw" else actual_spl
+        )
+        if self.write_backend == "ryzenadj_mw":
+          # Resume's WMI write takes precedence over RyzenAdj; reapply the live
+          # milliwatt setpoint only after the same EC-safe cooldown.
+          self.pending_spl = self.controller.spl
+        self.failure_count = 0
+      except Exception as error:
+        decky_plugin.logger.error(f"Auto TDP could not restore limits after resume: {error}")
+        self._restore_profile_after_failure_locked(
+          "Could not restore the Auto TDP profile ceiling after resume"
+        )
+      finally:
+        self.last_write_at = time.monotonic()
 
   def _run(self):
     while not self.shutdown_event.wait(TELEMETRY_POLL_SECONDS):
