@@ -46,7 +46,7 @@ const App: FC = memo(({}) => {
           </DeckySection>
           <PowerControl />
           <MangoHudFpsLimiter />
-          {supportsAutoTdp && <AutoTdp />}
+          {supportsAutoTdp && !maxTdpAcProfileEnabled && <AutoTdp />}
           <>
             <TdpRange />
             <PollTdp />
