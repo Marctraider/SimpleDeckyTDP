@@ -419,7 +419,7 @@ class AutoTdpControllerTests(unittest.TestCase):
   def test_controller_uses_latest_fps_sample_for_fast_recovery(self):
     service = auto_tdp.AutoTdpControllerService()
     service.enabled = True
-    service.controller = Mock()
+    service.controller = Mock(spl=20.0)
     service.controller.update.return_value = 25.0
     service._apply_spl_locked = Mock(return_value=True)
     service.last_control_at = 0.0
