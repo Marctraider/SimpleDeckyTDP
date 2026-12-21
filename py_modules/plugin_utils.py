@@ -22,7 +22,8 @@ def set_values_for_tdp_profile(
   set_tdp = True,
   set_gpu = True,
   set_governor = True,
-  profile_id = "default"
+  profile_id = "default",
+  retry_auto_tdp = False
 ):
   try:
     mangohud.apply_profile(tdp_profile)
@@ -31,7 +32,9 @@ def set_values_for_tdp_profile(
 
   auto_tdp_managed_tdp = False
   try:
-    auto_tdp_managed_tdp = auto_tdp.configure(tdp_profile, profile_id)
+    auto_tdp_managed_tdp = auto_tdp.configure(
+      tdp_profile, profile_id, retry_after_failure=retry_auto_tdp
+    )
   except Exception as e:
     decky_plugin.logger.error(f'{__name__} failed to configure Auto TDP: {e}')
 
