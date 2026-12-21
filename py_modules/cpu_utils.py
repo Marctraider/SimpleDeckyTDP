@@ -62,7 +62,7 @@ def intel_tdp_path():
 
 def set_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
   if not advanced_options.tdp_control_enabled():
-    return
+    return False
 
   if device_utils.is_steam_deck():
     return steam_deck.set_tdp(tdp)
@@ -112,6 +112,7 @@ def set_amd_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
     return ryzenadj.set_tdp(tdp)
   except Exception as e:
     decky_plugin.logger.error(e)
+    return False
 
 def get_cpb_boost_paths():
   cpu_nums = get_online_cpus()
