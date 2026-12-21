@@ -386,16 +386,17 @@ class AutoTdpControllerService:
           spl_increment=spl_increment,
         )
 
-        # Apply the profile's upper SPL once before Auto TDP begins. Subsequent
-        # changes are rate-limited independently by the watchdog below.
-        if self._apply_spl_locked(maximum_spl, force=True) is not True:
+        # Start at the highest value representable on the firmware's advertised
+        # SPL step. Keep the controller's internal value and hardware in sync.
+        initial_spl = self.controller.spl
+        if self._apply_spl_locked(initial_spl, force=True) is not True:
           raise RuntimeError("Could not apply the profile's initial SPL")
         self.enabled = True
         self.owns_profile = True
         decky_plugin.logger.info(
           f"Auto TDP enabled for profile {self.profile_id}: "
           f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS "
-          f"(firmware SPL step {spl_increment} W)"
+          f"(firmware SPL increment {spl_increment})"
         )
         return True
       except Exception as error:
