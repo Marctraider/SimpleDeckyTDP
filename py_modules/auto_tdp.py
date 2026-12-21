@@ -18,6 +18,7 @@ import advanced_options
 import cpu_utils
 import device_utils
 import mangohud
+import ryzenadj
 from devices import lenovo
 from plugin_settings import get_saved_settings
 
@@ -28,6 +29,7 @@ TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
 MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
 HISTORY_SIZE = 6
+RYZENADJ_TDP_INCREMENT_W = 0.1
 
 
 class MangoHudSample:
@@ -124,11 +126,13 @@ class HandheldCompanionStyleController:
       raise ValueError("Invalid Auto TDP SPL range")
     if target_fps < 1 or target_fps > 144:
       raise ValueError("Auto TDP target FPS must be between 1 and 144")
+    if not math.isfinite(float(spl_increment)) or float(spl_increment) <= 0:
+      raise ValueError("Auto TDP SPL increment must be positive")
 
     self.minimum_spl = float(minimum_spl)
     self.maximum_spl = float(maximum_spl)
     self.target_fps = float(target_fps)
-    self.spl_increment = max(1, int(spl_increment))
+    self.spl_increment = float(spl_increment)
     self.spl = self._quantize(self.maximum_spl)
     self.first_sample = True
     self.history = deque([0.0] * HISTORY_SIZE, maxlen=HISTORY_SIZE)
@@ -137,18 +141,18 @@ class HandheldCompanionStyleController:
     self.previous_fps = None
 
   def _quantize(self, value):
-    """Round to the integer increment advertised by Lenovo firmware."""
+    """Round to the active backend's supported watt increment."""
     value = min(self.maximum_spl, max(self.minimum_spl, float(value)))
     steps = round((value - self.minimum_spl) / self.spl_increment)
     quantized = self.minimum_spl + steps * self.spl_increment
     maximum_steps = math.floor(
-      (self.maximum_spl - self.minimum_spl) / self.spl_increment
+      (self.maximum_spl - self.minimum_spl) / self.spl_increment + 1e-9
     )
     quantized = min(
       self.minimum_spl + maximum_steps * self.spl_increment,
       max(self.minimum_spl, quantized),
     )
-    return int(round(quantized))
+    return round(quantized, 3)
 
   def _average_history(self, count):
     values = list(self.history)[:count]
@@ -184,7 +188,7 @@ class HandheldCompanionStyleController:
 
   def update(self, actual_fps):
     if not math.isfinite(actual_fps) or actual_fps <= 0:
-      return int(round(self.spl))
+      return self.spl
 
     actual_fps = min(500.0, max(5.0, actual_fps))
     dipper = self._dipper(actual_fps)
@@ -193,6 +197,11 @@ class HandheldCompanionStyleController:
     error = min(15.0, max(lower_limit, error))
 
     adjustment = error * self.spl / actual_fps * 0.9
+    if adjustment < 0:
+      # HC-style power seeking, but make reductions deliberately gradual:
+      # one 100 mW notch per control interval. Positive corrections retain
+      # the stronger FPS-error response below the setpoint.
+      adjustment = max(adjustment, -self.spl_increment)
     if self.previous_fps is None:
       damper = 0.0
       self.previous_fps = actual_fps
@@ -212,11 +221,45 @@ class HandheldCompanionStyleController:
 
 
 def profile_power_limits(spl, sppt_offset, fppt_offset):
-  """Preserve profile-relative boost offsets while Auto TDP adjusts SPL."""
-  spl = max(1, int(spl))
+  """Preserve profile-relative boost offsets in whole-watt Lenovo WMI units."""
+  spl = max(1, int(round(float(spl))))
   sppt = max(spl, spl + max(0, int(sppt_offset)))
   fppt = max(sppt, spl + max(0, int(fppt_offset)))
   return spl, sppt, fppt
+
+
+def profile_power_limits_mw(spl, sppt_offset, fppt_offset, firmware_ranges):
+  """Return SPL/SPPT/FPPT in mW, clamped to Lenovo's per-attribute WMI ranges."""
+  ranges = {}
+  for key in ("spl", "sppt", "fppt"):
+    bounds = firmware_ranges.get(key)
+    if not bounds or bounds[0] is None or bounds[1] is None:
+      raise RuntimeError(f"Lenovo {key.upper()} firmware range is unavailable")
+    ranges[key] = (int(bounds[0]) * 1000, int(bounds[1]) * 1000)
+
+  raw_spl = int(round(float(spl) * 1000))
+  raw_sppt = raw_spl + max(0, int(sppt_offset)) * 1000
+  raw_fppt = raw_spl + max(0, int(fppt_offset)) * 1000
+
+  # Preserve SPL <= SPPT <= FPPT while respecting each Lenovo firmware ceiling.
+  spl_min = ranges["spl"][0]
+  spl_max = min(ranges["spl"][1], ranges["sppt"][1], ranges["fppt"][1])
+  if spl_min > spl_max:
+    raise RuntimeError("Lenovo firmware exposes an incompatible SPL range")
+  spl_mw = min(spl_max, max(spl_min, raw_spl))
+
+  sppt_min = max(ranges["sppt"][0], spl_mw)
+  sppt_max = min(ranges["sppt"][1], ranges["fppt"][1])
+  if sppt_min > sppt_max:
+    raise RuntimeError("Lenovo firmware exposes an incompatible SPPT range")
+  sppt_mw = min(sppt_max, max(sppt_min, raw_sppt))
+
+  fppt_min = max(ranges["fppt"][0], sppt_mw)
+  fppt_max = ranges["fppt"][1]
+  if fppt_min > fppt_max:
+    raise RuntimeError("Lenovo firmware exposes an incompatible FPPT range")
+  fppt_mw = min(fppt_max, max(fppt_min, raw_fppt))
+  return spl_mw, sppt_mw, fppt_mw
 
 
 class AutoTdpControllerService:
@@ -232,7 +275,10 @@ class AutoTdpControllerService:
     self.controller = None
     self.minimum_spl = None
     self.maximum_spl = None
-    self.spl_increment = 1
+    self.spl_increment = 1.0
+    self.firmware_spl_increment = 1.0
+    self.firmware_ranges = {}
+    self.write_backend = "lenovo_wmi"
     self.sppt_offset = 0
     self.fppt_offset = 0
     self.target_fps = 60
