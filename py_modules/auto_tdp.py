@@ -878,8 +878,32 @@ class AutoTdpControllerService:
       finally:
         self.last_write_at = time.monotonic()
 
+  def _next_wait_seconds(self):
+    """Keep normal telemetry polling light, but wake close to control/write deadlines."""
+    with self.lock:
+      if not self.enabled:
+        return TELEMETRY_POLL_SECONDS
+
+      now = time.monotonic()
+      deadlines = []
+      if self.pending_samples:
+        deadlines.append(
+          CONTROL_INTERVAL_SECONDS - (now - self.last_control_at)
+        )
+      if self.pending_spl is not None and self.last_write_at:
+        deadlines.append(
+          MIN_TDP_WRITE_INTERVAL_SECONDS - (now - self.last_write_at)
+        )
+
+      positive_deadlines = [value for value in deadlines if value > 0]
+      if positive_deadlines:
+        return max(0.01, min(TELEMETRY_POLL_SECONDS, min(positive_deadlines)))
+      return TELEMETRY_POLL_SECONDS
+
   def _run(self):
-    while not self.shutdown_event.wait(TELEMETRY_POLL_SECONDS):
+    while True:
+      if self.shutdown_event.wait(self._next_wait_seconds()):
+        break
       try:
         with self.lock:
           if not self.enabled:
