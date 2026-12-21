@@ -101,6 +101,27 @@ class AutoTdpControllerTests(unittest.TestCase):
     decky_plugin.logger.warning.reset_mock()
     decky_plugin.logger.error.reset_mock()
 
+  def test_supported_minimum_includes_user_selected_device_minimum(self):
+    service = auto_tdp.AutoTdpControllerService()
+
+    with patch.object(
+      auto_tdp,
+      "get_saved_settings",
+      return_value={"minTdp": 12},
+    ):
+      minimum, firmware_maximum, increment, _ranges = (
+        service._supported_minimum()
+      )
+
+    self.assertEqual(minimum, 12)
+    self.assertEqual(firmware_maximum, 35)
+    self.assertEqual(increment, 1)
+
+    controller = auto_tdp.HandheldCompanionStyleController(
+      minimum, 20, 60, increment
+    )
+    self.assertEqual(controller._quantize(5), 12)
+
   def test_controller_supports_firmware_and_milliwatt_steps(self):
     one_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 1)
     two_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 2)
