@@ -119,7 +119,7 @@ class MangoHudCsvTail:
 class HandheldCompanionStyleController:
   """Port of HC's FPS-error/dipper/damper Auto TDP controller."""
 
-  def __init__(self, minimum_spl, maximum_spl, target_fps):
+  def __init__(self, minimum_spl, maximum_spl, target_fps, spl_increment=1):
     if minimum_spl <= 0 or maximum_spl < minimum_spl:
       raise ValueError("Invalid Auto TDP SPL range")
     if target_fps < 1 or target_fps > 144:
@@ -128,12 +128,27 @@ class HandheldCompanionStyleController:
     self.minimum_spl = float(minimum_spl)
     self.maximum_spl = float(maximum_spl)
     self.target_fps = float(target_fps)
-    self.spl = self.maximum_spl
+    self.spl_increment = max(1, int(spl_increment))
+    self.spl = self._quantize(self.maximum_spl)
     self.first_sample = True
     self.history = deque([0.0] * HISTORY_SIZE, maxlen=HISTORY_SIZE)
     self.setpoint_met_counter = 0
     self.small_dip_counter = 0
     self.previous_fps = None
+
+  def _quantize(self, value):
+    """Round to the integer increment advertised by Lenovo firmware."""
+    value = min(self.maximum_spl, max(self.minimum_spl, float(value)))
+    steps = round((value - self.minimum_spl) / self.spl_increment)
+    quantized = self.minimum_spl + steps * self.spl_increment
+    maximum_steps = math.floor(
+      (self.maximum_spl - self.minimum_spl) / self.spl_increment
+    )
+    quantized = min(
+      self.minimum_spl + maximum_steps * self.spl_increment,
+      max(self.minimum_spl, quantized),
+    )
+    return int(round(quantized))
 
   def _average_history(self, count):
     values = list(self.history)[:count]
@@ -192,8 +207,8 @@ class HandheldCompanionStyleController:
     else:
       self.first_sample = False
 
-    self.spl = min(self.maximum_spl, max(self.minimum_spl, self.spl))
-    return int(round(self.spl))
+    self.spl = self._quantize(self.spl)
+    return self.spl
 
 
 def profile_power_limits(spl, sppt_offset, fppt_offset):
@@ -210,6 +225,7 @@ class AutoTdpControllerService:
     self.shutdown_event = threading.Event()
     self.thread = None
     self.enabled = False
+    self.owns_profile = False
     self.signature = None
     self.profile_id = None
     self.profile = None
@@ -228,10 +244,14 @@ class AutoTdpControllerService:
     self.last_write_at = 0.0
     self.last_applied_spl = None
     self.pending_samples = []
+    self.pending_spl = None
     self.enabled_sockets = set()
     self.failure_count = 0
     self.pending_restore = None
     self.logging_restart_attempted = False
+    self.session_started_monotonic = None
+    self.no_socket_warned = False
+    self.telemetry_failure_reason = None
 
   def start(self):
     with self.lock:
@@ -275,7 +295,8 @@ class AutoTdpControllerService:
 
     settings_min = get_saved_settings().get("minTdp")
     minimum = max(int(firmware_min), int(settings_min or firmware_min))
-    return minimum, int(firmware_max)
+    spl_increment = lenovo.get_tdp_increment(lenovo.STAPM_SUFFIX)
+    return minimum, int(firmware_max), max(1, int(spl_increment or 1))
 
   def configure(self, profile, profile_id="default"):
     profile = profile or {}
@@ -297,10 +318,10 @@ class AutoTdpControllerService:
 
     with self.lock:
       if signature == self.signature:
-        return self.enabled
+        return self.owns_profile
 
-      was_enabled = self.enabled
-      if was_enabled:
+      was_owned = self.owns_profile
+      if self.enabled or was_owned:
         self._stop_logging_locked()
 
       # Do not let a profile transition cause a second Lenovo WMI write inside
@@ -322,7 +343,9 @@ class AutoTdpControllerService:
       }
       self.controller = None
       self.enabled = False
+      self.owns_profile = False
       self.pending_samples = []
+      self.pending_spl = None
       self.csv_tail = MangoHudCsvTail()
       self.log_path = None
       self.logging_started_at = None
@@ -332,12 +355,17 @@ class AutoTdpControllerService:
       self.enabled_sockets.clear()
       self.failure_count = 0
       self.pending_restore = None
+      self.logging_restart_attempted = False
+      self.session_started_monotonic = time.monotonic() if enabled else None
+      self.no_socket_warned = False
+      self.telemetry_failure_reason = None
+      self.last_applied_spl = None
 
       if not enabled:
         return False
 
       try:
-        minimum_spl, firmware_maximum = self._supported_minimum()
+        minimum_spl, firmware_maximum, spl_increment = self._supported_minimum()
         maximum_spl = min(spl, firmware_maximum)
         if minimum_spl > maximum_spl:
           raise RuntimeError(
@@ -353,13 +381,15 @@ class AutoTdpControllerService:
           minimum_spl,
           maximum_spl,
           target_fps,
+          spl_increment=spl_increment,
         )
 
         # Apply the profile's upper SPL once before Auto TDP begins. Subsequent
         # changes are rate-limited independently by the watchdog below.
-        if not self._apply_spl_locked(maximum_spl, force=True):
+        if self._apply_spl_locked(maximum_spl, force=True) is not True:
           raise RuntimeError("Could not apply the profile's initial SPL")
         self.enabled = True
+        self.owns_profile = True
         decky_plugin.logger.info(
           f"Auto TDP enabled for profile {self.profile_id}: "
           f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS"
@@ -367,13 +397,17 @@ class AutoTdpControllerService:
         return True
       except Exception as error:
         self.enabled = False
+        self.owns_profile = False
         self.controller = None
+        self.profile = None
+        self.pending_spl = None
         remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
           time.monotonic() - self.last_write_at
         )
         if self.last_write_at and remaining > 0:
           time.sleep(remaining)
         self.signature = None
+        self.session_started_monotonic = None
         decky_plugin.logger.error(f"Auto TDP could not be enabled: {error}")
         return False
 
@@ -384,21 +418,18 @@ class AutoTdpControllerService:
       decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
     self.enabled_sockets.clear()
 
-  def _apply_spl_locked(self, spl, force=False):
+  def _write_spl_now_locked(self, spl):
     limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
-    if not force and self.last_applied_spl == limits[0]:
-      return True
-
-    now = time.monotonic()
-    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (now - self.last_write_at)
-    if self.last_write_at and remaining > 0:
-      return False
-
-    self.last_write_at = now
+    self.pending_spl = None
+    self.last_write_at = time.monotonic()
     try:
+      # Legion Go 2's WMI path returns an explicit bool. None must never be
+      # treated as success (for example, when TDP control was disabled).
       result = cpu_utils.set_tdp(*limits)
-      if result is False:
-        raise RuntimeError("Lenovo WMI rejected the requested TDP limits")
+      if result is not True:
+        raise RuntimeError(
+          f"Lenovo WMI did not confirm the requested limits (result={result!r})"
+        )
       self.last_applied_spl = limits[0]
       self.failure_count = 0
       decky_plugin.logger.info(
@@ -412,8 +443,44 @@ class AutoTdpControllerService:
       )
       return False
     finally:
-      # Start the cooldown after all Lenovo WMI writes and verification finish.
+      # The EC cooldown starts after all Lenovo WMI writes and verification.
       self.last_write_at = time.monotonic()
+
+  def _apply_spl_locked(self, spl, force=False):
+    limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
+    if not force and self.last_applied_spl == limits[0]:
+      self.pending_spl = None
+      return True
+
+    self.pending_spl = limits[0]
+    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+      time.monotonic() - self.last_write_at
+    )
+    if self.last_write_at and remaining > 0:
+      # Keep only the newest controller target; the worker flushes it as soon
+      # as the EC cooldown expires instead of dropping this control update.
+      return None
+
+    return self._write_spl_now_locked(limits[0])
+
+  def _flush_pending_write_locked(self):
+    if not self.enabled or self.pending_spl is None:
+      return
+
+    remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
+      time.monotonic() - self.last_write_at
+    )
+    if self.last_write_at and remaining > 0:
+      return
+
+    result = self._write_spl_now_locked(self.pending_spl)
+    if result is False and self.failure_count >= 3:
+      decky_plugin.logger.error(
+        "Auto TDP stopped after three consecutive Lenovo WMI write failures"
+      )
+      self._restore_profile_after_failure_locked(
+        "Three consecutive Lenovo WMI write failures"
+      )
 
   def _restore_profile_locked(self):
     if not self.profile:
@@ -425,7 +492,7 @@ class AutoTdpControllerService:
 
   def stop(self, restore=True):
     with self.lock:
-      was_enabled = self.enabled
+      was_owned = self.owns_profile
       self.enabled = False
       self._stop_logging_locked()
       remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
@@ -433,21 +500,25 @@ class AutoTdpControllerService:
       )
       if self.last_write_at and remaining > 0:
         time.sleep(remaining)
-      if restore and was_enabled:
+      if restore and was_owned:
         self._restore_profile_locked()
+      self.owns_profile = False
       self.controller = None
       self.pending_samples = []
+      self.pending_spl = None
       self.log_path = None
       self.logging_started_at = None
       self.logging_started_monotonic = None
+      self.session_started_monotonic = None
       self.last_sample_at = None
       self.signature = None
       self.profile = None
+      self.telemetry_failure_reason = None
 
   def deactivate_for_manual_write(self):
     """Stop Auto TDP and honor its write cooldown before applying a profile."""
     with self.lock:
-      if self.enabled or self.profile is not None:
+      if self.owns_profile or self.enabled or self.profile is not None:
         self.stop(restore=False)
         return
       remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
@@ -515,10 +586,25 @@ class AutoTdpControllerService:
     self._apply_spl_locked(desired_spl)
     if self.failure_count >= 3:
       decky_plugin.logger.error("Auto TDP stopped after three consecutive Lenovo WMI write failures")
-      self._restore_profile_after_failure_locked()
+      self._restore_profile_after_failure_locked(
+        "Three consecutive Lenovo WMI write failures"
+      )
 
   def _handle_telemetry_health_locked(self, now):
     if self.logging_started_monotonic is None:
+      # No active MangoHud control socket usually means no game is running yet.
+      # Keep the profile's maximum SPL in place and continue looking for a
+      # socket instead of timing out Auto TDP before a game is launched.
+      if (
+        self.session_started_monotonic is not None
+        and now - self.session_started_monotonic > LOG_START_TIMEOUT_SECONDS
+        and not self.no_socket_warned
+      ):
+        decky_plugin.logger.warning(
+          "Auto TDP is waiting for a MangoHud control socket; "
+          "holding the profile SPL until telemetry becomes available"
+        )
+        self.no_socket_warned = True
       return
 
     last_activity = self.last_sample_at or self.logging_started_monotonic
@@ -539,33 +625,42 @@ class AutoTdpControllerService:
     if self.last_sample_at is None:
       if now - self.logging_started_monotonic > LOG_START_TIMEOUT_SECONDS:
         decky_plugin.logger.warning(
-          "Auto TDP did not receive MangoHud telemetry; restoring profile TDP"
+          "Auto TDP did not receive MangoHud CSV samples; "
+          "falling back to the profile SPL"
         )
-        self._restore_profile_after_failure_locked()
+        self._restore_profile_after_failure_locked(
+          "MangoHud logging started but no CSV telemetry arrived"
+        )
       return
 
     if now - self.last_sample_at > TELEMETRY_STALE_SECONDS:
       decky_plugin.logger.warning(
-        "Auto TDP MangoHud telemetry became stale; restoring profile TDP"
+        "Auto TDP MangoHud telemetry became stale; falling back to the profile SPL"
       )
-      self._restore_profile_after_failure_locked()
+      self._restore_profile_after_failure_locked(
+        "MangoHud telemetry became stale"
+      )
 
-  def _restore_profile_after_failure_locked(self):
+  def _restore_profile_after_failure_locked(self, reason):
+    # Auto TDP keeps ownership of the profile, but stops adapting. This avoids
+    # background polling repeatedly reapplying a fixed TDP or restarting a
+    # broken telemetry session. The user can toggle Auto TDP or change profile
+    # settings to start a fresh session.
     self.enabled = False
+    self.telemetry_failure_reason = reason
     self._stop_logging_locked()
     remaining = MIN_TDP_WRITE_INTERVAL_SECONDS - (
       time.monotonic() - self.last_write_at
     )
     if remaining > 0:
       time.sleep(remaining)
+    self.pending_spl = None
     self._restore_profile_locked()
     self.controller = None
     self.pending_samples = []
     self.logging_started_at = None
     self.logging_started_monotonic = None
     self.last_sample_at = None
-    # Allow a later explicit profile application to retry telemetry startup.
-    self.signature = None
 
   def resume(self):
     """Reacquire MangoHud logging after suspend/resume."""
@@ -575,12 +670,15 @@ class AutoTdpControllerService:
       self._stop_logging_locked()
       self.logging_started_at = None
       self.logging_started_monotonic = None
+      self.session_started_monotonic = time.monotonic()
       self.last_sample_at = None
       self.log_path = None
       self.csv_tail = MangoHudCsvTail()
       self.pending_samples = []
+      self.pending_spl = None
       self.last_control_at = time.monotonic()
       self.logging_restart_attempted = False
+      self.no_socket_warned = False
 
   def _run(self):
     while not self.shutdown_event.wait(TELEMETRY_POLL_SECONDS):
@@ -592,6 +690,8 @@ class AutoTdpControllerService:
           self._discover_logging_locked(now)
           self._read_samples_locked(now)
           self._handle_telemetry_health_locked(now)
+          if self.enabled:
+            self._flush_pending_write_locked()
           if self.enabled:
             self._process_samples_locked(now)
       except Exception as error:
@@ -621,10 +721,29 @@ def resume():
 
 def owns_tdp():
   with _service.lock:
-    return bool(
-      _service.profile
-      and _service.profile.get("autoTdpEnabled", False)
-    )
+    return bool(_service.owns_profile)
+
+
+def get_status():
+  """Return a compact status snapshot for the Auto TDP UI."""
+  with _service.lock:
+    if not _service.owns_profile:
+      state = "disabled"
+    elif _service.telemetry_failure_reason:
+      state = "fallback"
+    elif _service.logging_started_monotonic is None:
+      state = "waiting_for_mangohud"
+    elif _service.last_sample_at is None:
+      state = "waiting_for_telemetry"
+    else:
+      state = "active"
+
+    return {
+      "state": state,
+      "currentSpl": _service.last_applied_spl,
+      "targetFps": _service.target_fps,
+      "message": _service.telemetry_failure_reason,
+    }
 
 
 def shutdown():
