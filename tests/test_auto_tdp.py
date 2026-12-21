@@ -518,6 +518,76 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.telemetry_failure_reason, "missing telemetry")
     service._restore_profile_locked.assert_called_once()
 
+  def test_telemetry_fallback_recovers_when_fresh_samples_return(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = False
+    service.owns_profile = True
+    service.telemetry_failure_reason = "MangoHud telemetry became stale"
+    service.minimum_spl = 5.0
+    service.maximum_spl = 20.0
+    service.spl_increment = 0.1
+    service.target_fps = 60
+    service.write_backend = "ryzenadj_mw"
+    service.last_applied_spl = 17.4
+    service.logging_started_monotonic = 10.0
+    service.logging_started_at = 100.0
+    service.log_path = "active.csv"
+    service.csv_tail.read_new = Mock(
+      return_value=[auto_tdp.MangoHudSample(60)]
+    )
+
+    with patch.object(service, "_discover_logging_locked"):
+      service._handle_telemetry_recovery_locked(11.0)
+
+    self.assertTrue(service.enabled)
+    self.assertTrue(service.owns_profile)
+    self.assertIsNone(service.telemetry_failure_reason)
+    self.assertIsNone(service.telemetry_recovery_retry_at)
+    self.assertIsNotNone(service.controller)
+    self.assertAlmostEqual(service.controller.spl, 17.4)
+    self.assertEqual(service.controller.previous_fps, 60)
+    self.assertEqual(service.pending_samples, [])
+
+  def test_telemetry_recovery_waits_until_retry_deadline(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = False
+    service.owns_profile = True
+    service.telemetry_failure_reason = "MangoHud telemetry became stale"
+    service.telemetry_recovery_retry_at = 15.0
+    service.logging_started_monotonic = None
+    service._discover_logging_locked = Mock()
+
+    service._handle_telemetry_recovery_locked(14.0)
+    service._discover_logging_locked.assert_not_called()
+
+    service._handle_telemetry_recovery_locked(15.0)
+    service._discover_logging_locked.assert_called_once_with(15.0)
+    self.assertEqual(
+      service.telemetry_recovery_retry_at,
+      15.0 + auto_tdp.TELEMETRY_RECOVERY_RETRY_SECONDS,
+    )
+
+  def test_telemetry_recovery_retries_after_log_starts_without_samples(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = False
+    service.owns_profile = True
+    service.telemetry_failure_reason = "MangoHud telemetry became stale"
+    service.logging_started_monotonic = 10.0
+    service.logging_started_at = 100.0
+    service.log_path = None
+    service._discover_logging_locked = Mock()
+    service._stop_logging_locked = Mock()
+
+    service._handle_telemetry_recovery_locked(31.0)
+
+    service._stop_logging_locked.assert_called_once()
+    self.assertFalse(service.enabled)
+    self.assertTrue(service.owns_profile)
+    self.assertEqual(
+      service.telemetry_recovery_retry_at,
+      31.0 + auto_tdp.TELEMETRY_RECOVERY_RETRY_SECONDS,
+    )
+
   def test_manual_max_tdp_override_deactivates_without_restoring_profile(self):
     service = auto_tdp.AutoTdpControllerService()
     service.owns_profile = True
