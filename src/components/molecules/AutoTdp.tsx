@@ -19,10 +19,7 @@ const AutoTdp = () => {
   const { tdpProfile } = useSelector(activeTdpProfileSelector);
 
   const enabled = Boolean(tdpProfile?.autoTdpEnabled ?? false);
-  const targetFps = Math.max(
-    5,
-    Math.min(144, Number(tdpProfile?.autoTdpTargetFps ?? 60)),
-  );
+  const targetFps = Number(tdpProfile?.autoTdpTargetFps ?? 60);
   const [status, setStatus] = useState<AutoTdpStatus | null>(null);
 
   useEffect(() => {
