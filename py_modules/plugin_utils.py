@@ -30,10 +30,24 @@ def set_values_for_tdp_profile(
   except Exception as e:
     decky_plugin.logger.error(f'{__name__} failed to update MangoHud FPS config: {e}')
 
+  # "Always use Max TDP on AC power" is an explicit fixed-power mode. Do not
+  # let an inherited Auto TDP profile trim the forced-maximum AC profile.
+  auto_tdp_profile = tdp_profile or {}
+  if (
+    str(profile_id).endswith("-ac-power")
+    and advanced_options.get_setting(
+      advanced_options.DefaultSettings.AC_POWER_PROFILES.value
+    )
+    and advanced_options.get_setting(
+      advanced_options.DefaultSettings.MAX_TDP_ON_AC_POWER.value
+    )
+  ):
+    auto_tdp_profile = {**auto_tdp_profile, "autoTdpEnabled": False}
+
   auto_tdp_managed_tdp = False
   try:
     auto_tdp_managed_tdp = auto_tdp.configure(
-      tdp_profile, profile_id, retry_after_failure=retry_auto_tdp
+      auto_tdp_profile, profile_id, retry_after_failure=retry_auto_tdp
     )
   except Exception as e:
     decky_plugin.logger.error(f'{__name__} failed to configure Auto TDP: {e}')
