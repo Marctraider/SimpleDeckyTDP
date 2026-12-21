@@ -114,10 +114,9 @@ class MangoHudProfileTests(unittest.TestCase):
       os.makedirs(config_dir)
       config_path = os.path.join(config_dir, "MangoHud.conf")
       with open(config_path, "w", encoding="utf-8") as stream:
-        stream.write("vsync=0\\nfps_limit=30\\nfps_limit_method=late\\n")
+        stream.write("vsync=0\nfps_limit=30\nfps_limit_method=late\n")
 
-      with patch.object(mangohud, "get_config_path", return_value=config_path), \\
-           patch.object(mangohud, "_target_user_owner", return_value=None):
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(mangohud, "_target_user_owner", return_value=None):
         result = mangohud.apply_profile({
           "fpsLimitEnabled": True,
           "fpsLimit": 45,
@@ -138,10 +137,9 @@ class MangoHudProfileTests(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
       with open(config_path, "w", encoding="utf-8") as stream:
-        stream.write("fps_limit=60\\n")
+        stream.write("fps_limit=60\n")
 
-      with patch.object(mangohud, "get_config_path", return_value=config_path), \\
-           patch.object(mangohud, "_target_user_owner", return_value=None):
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(mangohud, "_target_user_owner", return_value=None):
         mangohud.apply_profile({"fpsLimitEnabled": False})
 
       with open(config_path, "r", encoding="utf-8") as stream:
