@@ -25,6 +25,7 @@ from plugin_settings import get_saved_settings
 
 CONTROL_INTERVAL_SECONDS = 1.01
 TELEMETRY_POLL_SECONDS = 0.25
+FAST_CONTROL_INTERVAL_SECONDS = MANGOAPP_LOG_INTERVAL_MS / 1000.0
 TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
 TELEMETRY_RECOVERY_RETRY_SECONDS = 5.0
@@ -205,12 +206,10 @@ class HandheldCompanionStyleController:
       damper = self.spl / actual_fps * -0.1 * derivative
       self.previous_fps = actual_fps
 
+    # Keep HC's full proportional + derivative correction. The backend
+    # quantizer below preserves 100 mW RyzenAdj resolution without limiting
+    # each FPS update to a single 100 mW downward step.
     total_adjustment = adjustment + damper
-    if total_adjustment < 0:
-      # Limit the complete downward correction (including HC's derivative
-      # damper) to one 100 mW notch per 1.01-second control interval.
-      # Positive corrections remain unthrottled for rapid FPS recovery.
-      total_adjustment = max(total_adjustment, -self.spl_increment)
 
     if not self.first_sample:
       self.spl += total_adjustment
@@ -289,6 +288,9 @@ class AutoTdpControllerService:
     self.logging_started_monotonic = None
     self.last_sample_at = None
     self.last_control_at = 0.0
+    # Match HC's adaptive watchdog: poll at the MangoHud CSV cadence when the
+    # setpoint is stable; return to the 1.01 s write cadence after a change.
+    self.control_interval_seconds = CONTROL_INTERVAL_SECONDS
     self.last_write_at = 0.0
     self.last_applied_spl = None
     self.pending_samples = []
@@ -454,6 +456,7 @@ class AutoTdpControllerService:
       self.telemetry_failure_reason = None
       self.telemetry_recovery_retry_at = None
       self.last_applied_spl = None
+      self.control_interval_seconds = CONTROL_INTERVAL_SECONDS
 
       if not enabled:
         return False
@@ -826,7 +829,7 @@ class AutoTdpControllerService:
   def _process_samples_locked(self, now):
     if not self.pending_samples:
       return
-    if now - self.last_control_at < CONTROL_INTERVAL_SECONDS:
+    if now - self.last_control_at < self.control_interval_seconds:
       return
 
     samples = self.pending_samples
@@ -837,11 +840,20 @@ class AutoTdpControllerService:
     if not fps_values:
       return
 
-    # HC uses the current FPS reading rather than averaging an entire
-    # one-second batch. The latest MangoHud sample preserves fast response to
-    # menu-to-game FPS drops; the controller's rolling history smooths dips.
+    # HC uses the current FPS reading rather than averaging an entire batch.
+    # When the quantized setpoint is unchanged, check again at the live
+    # mangoapp sampling cadence. After a setpoint change, use HC's 1.01 s
+    # interval, which also leaves time for the previous limit write to settle.
     actual_fps = fps_values[-1]
+    previous_spl = self.controller.spl
     desired_spl = self.controller.update(actual_fps)
+    setpoint_changed = (
+      abs(desired_spl - previous_spl) >= self.spl_increment / 2.0
+    )
+    self.control_interval_seconds = (
+      CONTROL_INTERVAL_SECONDS
+      if setpoint_changed else FAST_CONTROL_INTERVAL_SECONDS
+    )
     self._apply_spl_locked(desired_spl)
     if self.failure_count >= 3:
       decky_plugin.logger.error("Auto TDP stopped after three consecutive Lenovo WMI write failures")
@@ -1008,6 +1020,7 @@ class AutoTdpControllerService:
       self.pending_samples = []
       self.pending_spl = None
       self.last_control_at = time.monotonic()
+      self.control_interval_seconds = CONTROL_INTERVAL_SECONDS
       self.logging_restart_attempted = False
       self.no_socket_warned = False
 
@@ -1073,7 +1086,7 @@ class AutoTdpControllerService:
       deadlines = []
       if self.pending_samples:
         deadlines.append(
-          CONTROL_INTERVAL_SECONDS - (now - self.last_control_at)
+          self.control_interval_seconds - (now - self.last_control_at)
         )
       if self.pending_spl is not None and self.last_write_at:
         deadlines.append(
