@@ -1,6 +1,6 @@
 import { definePlugin } from "@decky/api";
 import { BsCpuFill } from "react-icons/bs";
-import { getSettings, setValuesForGameId } from "./backend/utils";
+import { getSettings } from "./backend/utils";
 import { store } from "./redux-modules/store";
 import {
   acPowerEventListener,
@@ -29,9 +29,6 @@ export default definePlugin(() => {
     );
     store.dispatch(fetchPowerControlInfo());
 
-    setTimeout(() => {
-      setValuesForGameId({ gameId: "default" });
-    }, 0);
   });
 
   const unregisterCurrentGameListener = currentGameInfoListener();
