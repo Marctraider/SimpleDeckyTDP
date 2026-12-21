@@ -122,6 +122,16 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     self.assertAlmostEqual(result, 24.9)
 
+  def test_derivative_damper_cannot_exceed_100mw_downward_step(self):
+    controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
+    controller.first_sample = False
+    controller.previous_fps = 5
+    controller.spl = 25.0
+
+    result = controller.update(65)
+
+    self.assertAlmostEqual(result, 24.9)
+
   def test_controller_recovers_much_faster_when_fps_drops(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
     controller.first_sample = False
@@ -238,6 +248,24 @@ class AutoTdpControllerTests(unittest.TestCase):
     cpu_utils.set_tdp.assert_called_once_with(15, 17, 19)
     self.assertIsNone(service.pending_spl)
     self.assertEqual(service.last_applied_spl, 20.0)
+
+  def test_controller_uses_latest_fps_sample_for_fast_recovery(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = True
+    service.controller = Mock()
+    service.controller.update.return_value = 25.0
+    service._apply_spl_locked = Mock(return_value=True)
+    service.last_control_at = 0.0
+    service.pending_samples = [
+      auto_tdp.MangoHudSample(60, 16.7),
+      auto_tdp.MangoHudSample(18, 55.6),
+    ]
+
+    with patch.object(auto_tdp.time, "monotonic", return_value=2.0):
+      service._process_samples_locked(2.0)
+
+    service.controller.update.assert_called_once_with(18.0)
+    service._apply_spl_locked.assert_called_once_with(25.0)
 
   def test_absent_mangohud_socket_does_not_disable_profile_ownership(self):
     service = auto_tdp.AutoTdpControllerService()
