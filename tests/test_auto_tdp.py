@@ -57,6 +57,7 @@ lenovo = install_stub(
   supports_wmi_tdp=lambda: True,
   get_tdp_limit=lambda suffix: (5, 35),
   get_tdp_increment=lambda suffix: 1,
+  read_current_tdp_values=lambda: {"spl": 15, "sppt": 17, "fppt": 19},
   set_tdp=Mock(return_value=True),
 )
 devices.lenovo = lenovo
@@ -94,6 +95,19 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertIs(result, False)
     self.assertEqual(service.failure_count, 1)
     self.assertIsNone(service.last_applied_spl)
+
+  def test_controller_tracks_firmware_spl_readback(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.sppt_offset = 2
+    service.fppt_offset = 4
+    service.controller = auto_tdp.HandheldCompanionStyleController(5, 20, 60)
+
+    result = service._apply_spl_locked(16, force=True)
+
+    self.assertIs(result, True)
+    self.assertEqual(service.last_applied_spl, 15)
+    self.assertEqual(service.controller.spl, 15.0)
+
 
   def test_cooldown_queues_latest_value_and_flushes_when_ready(self):
     service = auto_tdp.AutoTdpControllerService()
