@@ -32,6 +32,42 @@ def get_ryzenadj_path():
 
   return RYZENADJ_PATH
 
+def set_tdp_limits_mw(spl_mw: int, sppt_mw: int, fppt_mw: int):
+  """Apply separate STAPM/slow/fast limits using RyzenAdj's milliwatt units.
+
+  The Lenovo firmware-attribute WMI interface accepts whole watts. RyzenAdj
+  accepts milliwatts, allowing Auto TDP to make 100 mW control steps.
+  """
+  path = get_ryzenadj_path()
+  if not path:
+    return False
+
+  try:
+    commands = [
+      path,
+      "--stapm-limit", str(int(spl_mw)),
+      "--slow-limit", str(int(sppt_mw)),
+      "--fast-limit", str(int(fppt_mw)),
+    ]
+    completed = subprocess.run(
+      commands,
+      check=False,
+      capture_output=True,
+      text=True,
+      timeout=4,
+    )
+    if completed.returncode != 0:
+      decky_plugin.logger.error(
+        f"RyzenAdj milliwatt TDP write failed ({completed.returncode}): "
+        f"{completed.stderr.strip() or completed.stdout.strip()}"
+      )
+      return False
+    return True
+  except (OSError, subprocess.SubprocessError) as error:
+    decky_plugin.logger.error(f"RyzenAdj milliwatt TDP write failed: {error}")
+    return False
+
+
 def set_tdp(tdp: int):
   tdp = tdp * 1000
 
