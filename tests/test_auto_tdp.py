@@ -547,12 +547,33 @@ class AutoTdpControllerTests(unittest.TestCase):
 
       with patch.object(module, "get_log_directory", return_value=log_dir):
         self.assertEqual(module.find_latest_log(50), live_log)
-        with patch.object(module, "MAX_LOG_DIRECTORY_BYTES", 10), patch.object(
-          module, "MAX_LOG_FILES", 10
-        ), patch.object(module, "MAX_LOG_AGE_SECONDS", 10**9):
-          module.cleanup_logs(active_path=live_log)
-        self.assertTrue(os.path.exists(live_log))
-        self.assertFalse(os.path.exists(summary_log)) is False
+
+  def test_mangohud_log_retention_preserves_active_csv_and_prunes_oldest(self):
+    path = os.path.join(PY_MODULES, "mangohud.py")
+    spec = importlib.util.spec_from_file_location("mangohud_cleanup_for_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    with tempfile.TemporaryDirectory() as log_dir:
+      oldest = os.path.join(log_dir, "oldest.csv")
+      newer = os.path.join(log_dir, "newer.csv")
+      active = os.path.join(log_dir, "active.csv")
+      for index, file_path in enumerate((oldest, newer, active)):
+        with open(file_path, "wb") as stream:
+          stream.write(b"1234")
+        os.utime(file_path, (1000 + index, 1000 + index))
+
+      with patch.object(module, "get_log_directory", return_value=log_dir), patch.object(
+        module, "MAX_LOG_DIRECTORY_BYTES", 8
+      ), patch.object(module, "MAX_LOG_FILES", 10), patch.object(
+        module, "MAX_LOG_AGE_SECONDS", 10**9
+      ):
+        removed = module.cleanup_logs(active_path=active)
+
+      self.assertEqual(removed, 1)
+      self.assertFalse(os.path.exists(oldest))
+      self.assertTrue(os.path.exists(newer))
+      self.assertTrue(os.path.exists(active))
 
   def test_csv_tail_reads_fps_without_parsing_frametime(self):
     tail = auto_tdp.MangoHudCsvTail()
