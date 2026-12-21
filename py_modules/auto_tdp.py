@@ -338,15 +338,24 @@ class AutoTdpControllerService:
     if firmware_min is None or firmware_max is None:
       raise RuntimeError("Lenovo firmware SPL range is unavailable")
 
-    settings_min = get_saved_settings().get("minTdp")
-    minimum = max(int(firmware_min), int(settings_min or firmware_min))
+    saved_settings = get_saved_settings()
+    settings_min = saved_settings.get("minTdp")
+    settings_max = saved_settings.get("maxTdp")
+    minimum = max(
+      int(firmware_min),
+      int(settings_min) if isinstance(settings_min, (int, float)) and not isinstance(settings_min, bool) else int(firmware_min),
+    )
+    maximum = min(
+      int(firmware_max),
+      int(settings_max) if isinstance(settings_max, (int, float)) and not isinstance(settings_max, bool) else int(firmware_max),
+    )
     spl_increment = lenovo.get_tdp_increment(lenovo.STAPM_SUFFIX)
     ranges = {
       "spl": lenovo.get_tdp_limit(lenovo.STAPM_SUFFIX),
       "sppt": lenovo.get_tdp_limit(lenovo.SLOW_SUFFIX),
       "fppt": lenovo.get_tdp_limit(lenovo.FAST_SUFFIX),
     }
-    return minimum, int(firmware_max), max(1, int(spl_increment or 1)), ranges
+    return minimum, maximum, max(1, int(spl_increment or 1)), ranges
 
   def configure(self, profile, profile_id="default", retry_after_failure=False):
     profile = profile or {}
@@ -357,6 +366,19 @@ class AutoTdpControllerService:
       return False
 
     enabled = bool(profile.get("autoTdpEnabled", False))
+    saved_settings = get_saved_settings()
+    configured_min = saved_settings.get("minTdp")
+    configured_max = saved_settings.get("maxTdp")
+    configured_min = (
+      int(configured_min)
+      if isinstance(configured_min, (int, float)) and not isinstance(configured_min, bool)
+      else None
+    )
+    configured_max = (
+      int(configured_max)
+      if isinstance(configured_max, (int, float)) and not isinstance(configured_max, bool)
+      else None
+    )
     signature = (
       str(profile_id),
       enabled,
@@ -364,6 +386,8 @@ class AutoTdpControllerService:
       sppt_offset,
       fppt_offset,
       target_fps,
+      configured_min,
+      configured_max,
     )
 
     with self.lock:
@@ -528,6 +552,10 @@ class AutoTdpControllerService:
       mangohud.set_logging(False)
     except Exception as error:
       decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
+    try:
+      mangohud.cleanup_logs(active_path=self.log_path)
+    except Exception as error:
+      decky_plugin.logger.warning(f"Auto TDP could not prune MangoHud logs: {error}")
     self.enabled_sockets.clear()
 
   def _wait_for_write_cooldown_locked(self):
@@ -750,6 +778,9 @@ class AutoTdpControllerService:
     if samples:
       self.pending_samples.extend(samples)
       self.last_sample_at = now
+      # Allow another one-shot recovery after each successful logging period.
+      # This also handles MangoHud's configured six-hour log_duration rotation.
+      self.logging_restart_attempted = False
 
   def _process_samples_locked(self, now):
     if not self.pending_samples:
