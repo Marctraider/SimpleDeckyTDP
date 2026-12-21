@@ -5,10 +5,7 @@ import { PollTdp } from "./components/molecules/PollTdp";
 import { store } from "./redux-modules/store";
 import { Provider, useSelector } from "react-redux";
 import { TdpProfiles } from "./components/molecules/TdpProfiles";
-import {
-  useFetchInitialStateEffect,
-  useIsInitiallyLoading,
-} from "./hooks/useInitialState";
+import { useIsInitiallyLoading } from "./hooks/useInitialState";
 import Gpu from "./components/molecules/Gpu";
 import AdvancedOptions from "./components/molecules/AdvancedOptions";
 import OtaUpdates from "./components/molecules/OtaUpdates";
@@ -26,8 +23,7 @@ import {
 } from "./redux-modules/settingsSlice";
 
 const App: FC = memo(({}) => {
-  useFetchInitialStateEffect();
-
+  // The Decky entrypoint owns the single initial settings fetch.
   const loading = useIsInitiallyLoading();
 
   const isDesktop = useIsDesktop();
