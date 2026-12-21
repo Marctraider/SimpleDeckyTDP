@@ -694,17 +694,25 @@ class AutoTdpControllerService:
     if not self.profile:
       return
     try:
-      result = self._apply_spl_locked(self.profile["tdp"], force=True)
+      # Restore the effective profile ceiling, not the raw saved profile TDP.
+      # The controller may already have been cleared after telemetry fallback;
+      # RyzenAdj writes bypass cpu_utils' global-range clamp.
+      restore_spl = (
+        self.maximum_spl
+        if self.maximum_spl is not None
+        else float(self.profile["tdp"])
+      )
+      result = self._apply_spl_locked(restore_spl, force=True)
       if result is True:
         return
 
       if self.write_backend == "lenovo_wmi":
         # RyzenAdj can be present but fail on a particular firmware/driver.
         # If its fallback was selected during restore, explicitly write the
-        # profile SPL through Lenovo WMI instead of leaving a queued write
-        # behind after the controller has stopped.
+        # effective profile ceiling through Lenovo WMI instead of leaving a
+        # queued write behind after the controller has stopped.
         self._wait_for_write_cooldown_locked()
-        result = self._write_spl_now_locked(self.profile["tdp"])
+        result = self._write_spl_now_locked(restore_spl)
         if result is not True:
           raise RuntimeError("Lenovo WMI did not confirm profile SPL restore")
     except Exception as error:
@@ -768,6 +776,12 @@ class AutoTdpControllerService:
     if latest_log and latest_log != self.log_path:
       self.log_path = latest_log
       self.csv_tail = MangoHudCsvTail()
+      try:
+        # A new file indicates MangoHud rotated its duration-limited log.
+        # Prune closed files while protecting the newly active CSV.
+        mangohud.cleanup_logs(active_path=latest_log)
+      except Exception as error:
+        decky_plugin.logger.warning(f"Auto TDP could not prune rotated MangoHud logs: {error}")
       decky_plugin.logger.info(f"Auto TDP reading MangoHud log: {latest_log}")
 
   def _read_samples_locked(self, now):
