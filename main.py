@@ -227,7 +227,9 @@ class Plugin:
 
       try:
         with plugin_timeout.time_limit(3):
-          plugin_utils.set_values_for_tdp_profile(tdp_profile, profile_id=profile_id)
+          plugin_utils.set_values_for_tdp_profile(
+            tdp_profile, profile_id=profile_id, retry_auto_tdp=True
+          )
       except Exception as e:
         decky_plugin.logger.error(f'main#save_tdp file timeout {e}')
 
