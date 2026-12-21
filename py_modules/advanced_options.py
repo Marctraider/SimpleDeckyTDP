@@ -71,13 +71,16 @@ def get_number_value(setting, default_value):
 def get_default_options():
   options = []
 
+  # Retain this internal state key for existing dependent settings, but keep
+  # TDP control permanently enabled and remove the user-facing toggle.
   enable_tdp_control = {
     'name': t('ADVANCED_ENABLE_TDP_CONTROLS', 'Enable TDP Controls'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': True,
     'description': t('ADVANCED_ENABLE_TDP_CONTROLS_DESC', 'Enables TDP Sliders, and other advanced options'),
-    'currentValue': get_value(DefaultSettings.ENABLE_TDP_CONTROL, True),
-    'statePath': DefaultSettings.ENABLE_TDP_CONTROL.value
+    'currentValue': True,
+    'statePath': DefaultSettings.ENABLE_TDP_CONTROL.value,
+    'hideFromUi': True
   }
 
   options.append(enable_tdp_control)
@@ -363,7 +366,8 @@ def rog_ally_advanced_options(options):
     })
 
 def tdp_control_enabled():
-  return get_setting(DefaultSettings.ENABLE_TDP_CONTROL.value)
+  # TDP control is an invariant for this device/build, not a user preference.
+  return True
 
 def gpu_control_enabled():
   return get_setting(DefaultSettings.ENABLE_GPU_CONTROL.value)
