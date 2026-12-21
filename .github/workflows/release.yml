@@ -38,6 +38,9 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q main.py py_modules
 
+      - name: Run Auto TDP regression tests
+        run: python -m unittest discover -s tests -v
+
       - name: Build frontend from source
         run: |
           ./scripts/build_i18n_json.sh
