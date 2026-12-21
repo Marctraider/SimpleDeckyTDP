@@ -655,7 +655,19 @@ class AutoTdpControllerService:
     if not self.profile:
       return
     try:
-      self._apply_spl_locked(self.profile["tdp"], force=True)
+      result = self._apply_spl_locked(self.profile["tdp"], force=True)
+      if result is True:
+        return
+
+      if self.write_backend == "lenovo_wmi":
+        # RyzenAdj can be present but fail on a particular firmware/driver.
+        # If its fallback was selected during restore, explicitly write the
+        # profile SPL through Lenovo WMI instead of leaving a queued write
+        # behind after the controller has stopped.
+        self._wait_for_write_cooldown_locked()
+        result = self._write_spl_now_locked(self.profile["tdp"])
+        if result is not True:
+          raise RuntimeError("Lenovo WMI did not confirm profile SPL restore")
     except Exception as error:
       decky_plugin.logger.error(f"Auto TDP failed to restore profile limits: {error}")
 
