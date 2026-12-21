@@ -343,7 +343,12 @@ class AutoTdpControllerService:
     settings_min = get_saved_settings().get("minTdp")
     minimum = max(int(firmware_min), int(settings_min or firmware_min))
     spl_increment = lenovo.get_tdp_increment(lenovo.STAPM_SUFFIX)
-    return minimum, int(firmware_max), max(1, int(spl_increment or 1))
+    ranges = {
+      "spl": lenovo.get_tdp_limit(lenovo.STAPM_SUFFIX),
+      "sppt": lenovo.get_tdp_limit(lenovo.SLOW_SUFFIX),
+      "fppt": lenovo.get_tdp_limit(lenovo.FAST_SUFFIX),
+    }
+    return minimum, int(firmware_max), max(1, int(spl_increment or 1)), ranges
 
   def configure(self, profile, profile_id="default"):
     profile = profile or {}
@@ -408,37 +413,89 @@ class AutoTdpControllerService:
         return False
 
       try:
-        minimum_spl, firmware_maximum, spl_increment = self._supported_minimum()
+        minimum_spl, firmware_maximum, firmware_increment, firmware_ranges = (
+          self._supported_minimum()
+        )
         maximum_spl = min(spl, firmware_maximum)
         if minimum_spl > maximum_spl:
           raise RuntimeError(
             f"Profile SPL {maximum_spl} W is below the safe firmware minimum "
             f"of {minimum_spl} W"
           )
-        self.minimum_spl = minimum_spl
-        self.maximum_spl = maximum_spl
-        self.spl_increment = spl_increment
+
+        # WMI establishes the profile's hard ceiling. Where RyzenAdj is present,
+        # its milliwatt interface provides 0.1 W adaptive steps underneath that
+        # ceiling. Otherwise we stay entirely on the firmware's advertised step.
+        ryzenadj_path = ryzenadj.get_ryzenadj_path()
+        can_use_ryzenadj = bool(ryzenadj_path) and all(
+          bounds and bounds[0] is not None and bounds[1] is not None
+          for bounds in firmware_ranges.values()
+        )
+        self.write_backend = "ryzenadj_mw" if can_use_ryzenadj else "lenovo_wmi"
+        self.firmware_ranges = firmware_ranges
+        self.firmware_spl_increment = float(firmware_increment)
+        self.spl_increment = (
+          RYZENADJ_TDP_INCREMENT_W if can_use_ryzenadj
+          else float(firmware_increment)
+        )
+        self.minimum_spl = float(minimum_spl)
+        self.maximum_spl = float(maximum_spl)
         self.sppt_offset = sppt_offset
         self.fppt_offset = fppt_offset
         self.target_fps = target_fps
         self.controller = HandheldCompanionStyleController(
-          minimum_spl,
-          maximum_spl,
+          self.minimum_spl,
+          self.maximum_spl,
           target_fps,
-          spl_increment=spl_increment,
+          spl_increment=self.spl_increment,
         )
 
-        # Start at the highest value representable on the firmware's advertised
-        # SPL step. Keep the controller's internal value and hardware in sync.
-        initial_spl = self.controller.spl
-        if self._apply_spl_locked(initial_spl, force=True) is not True:
-          raise RuntimeError("Could not apply the profile's initial SPL")
+        # First put the firmware attributes at this profile's maximum. On the
+        # RyzenAdj path this remains the firmware ceiling while the SMU receives
+        # the finer-grained live limits after the EC-safe cooldown.
+        wmi_limits = profile_power_limits(
+          maximum_spl, sppt_offset, fppt_offset
+        )
+        self.last_write_at = time.monotonic()
+        result = cpu_utils.set_tdp(*wmi_limits)
+        self.last_write_at = time.monotonic()
+        if result is not True:
+          raise RuntimeError(
+            f"Could not apply the profile's WMI ceiling (result={result!r})"
+          )
+
+        readback = lenovo.read_current_tdp_values()
+        actual_spl = readback.get("spl")
+        if actual_spl is None:
+          raise RuntimeError("Lenovo WMI did not return the applied SPL")
+        actual_spl = float(actual_spl)
+        if actual_spl < self.minimum_spl:
+          raise RuntimeError(
+            f"Firmware applied {actual_spl:g} W SPL, below the configured "
+            f"minimum of {self.minimum_spl:g} W"
+          )
+
+        # The WMI interface may clamp limits to per-attribute ceilings.
+        # Anchor the controller to the SPL it actually applied.
+        self.maximum_spl = min(self.maximum_spl, actual_spl)
+        self.controller.maximum_spl = self.maximum_spl
+        self.controller.spl = self.controller._quantize(actual_spl)
+
+        if self.write_backend == "ryzenadj_mw":
+          # Do not let a stale WMI/SMU update race the first high-resolution
+          # write. The worker will apply this max setpoint after 1.01 seconds.
+          self.last_applied_spl = None
+          self.pending_spl = self.controller.spl
+        else:
+          self.last_applied_spl = actual_spl
+          self.controller.spl = self.controller._quantize(actual_spl)
+
         self.enabled = True
         self.owns_profile = True
         decky_plugin.logger.info(
           f"Auto TDP enabled for profile {self.profile_id}: "
-          f"{minimum_spl}-{maximum_spl} W at {target_fps} FPS "
-          f"(firmware SPL increment {spl_increment})"
+          f"{self.minimum_spl:g}-{self.maximum_spl:g} W at {target_fps} FPS; "
+          f"backend={self.write_backend}, step={self.spl_increment:g} W"
         )
         return True
       except Exception as error:
