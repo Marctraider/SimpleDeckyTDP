@@ -895,9 +895,17 @@ def get_status():
 
     return {
       "state": state,
-      "currentSpl": _service.last_applied_spl,
+      "currentSpl": (
+        _service.last_applied_spl
+        if _service.last_applied_spl is not None
+        else (
+          _service.controller.spl
+          if _service.controller is not None else None
+        )
+      ),
       "targetFps": _service.target_fps,
       "splIncrement": _service.spl_increment,
+      "writeBackend": _service.write_backend,
       "message": _service.telemetry_failure_reason,
     }
 
