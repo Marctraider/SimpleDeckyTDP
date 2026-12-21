@@ -88,7 +88,8 @@ def find_latest_log(after_timestamp=0):
   try:
     candidates = []
     for name in os.listdir(log_dir):
-      if not name.lower().endswith(".csv"):
+      lower_name = name.lower()
+      if not lower_name.endswith(".csv") or lower_name.endswith("_summary.csv"):
         continue
       path = os.path.join(log_dir, name)
       try:
