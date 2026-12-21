@@ -321,9 +321,7 @@ class AutoTdpControllerService:
       spl = int(profile.get("tdp", 0))
       sppt_offset = max(0, int(profile.get("spptOffset", 0)))
       fppt_offset = max(sppt_offset, int(profile.get("fpptOffset", 0)))
-      # Older profile data may contain 1-4 FPS from the previous UI range.
-      # Migrate those values to the new supported minimum.
-      target_fps = max(5, int(profile.get("autoTdpTargetFps", 60)))
+      target_fps = int(profile.get("autoTdpTargetFps", 60))
     except (TypeError, ValueError):
       raise ValueError("Auto TDP profile contains invalid values")
 
