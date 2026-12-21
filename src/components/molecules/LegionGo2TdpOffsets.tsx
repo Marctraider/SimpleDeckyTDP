@@ -7,6 +7,7 @@ import {
   setReduxFpptOffset,
   setReduxSpptOffset,
 } from "../../redux-modules/settingsSlice";
+import { useTdpRange } from "../../hooks/useTdpRange";
 
 const MAX_BOOST_OFFSET_W = 15;
 
@@ -21,7 +22,11 @@ const emptyStatus: LenovoTdpStatus = {
 const LegionGo2TdpOffsets = ({ disabled = false }: { disabled?: boolean }) => {
   const dispatch = useDispatch();
   const { tdpProfile } = useSelector(activeTdpProfileSelector);
-  const tdp = tdpProfile?.tdp ?? 12;
+  const [minTdp, maxTdp] = useTdpRange();
+  const tdp = Math.max(
+    minTdp,
+    Math.min(maxTdp, Number(tdpProfile?.tdp ?? 12)),
+  );
   const spptOffset = tdpProfile?.spptOffset ?? 0;
   const fpptOffset = tdpProfile?.fpptOffset ?? 0;
   const [status, setStatus] = useState<LenovoTdpStatus | null>(null);
