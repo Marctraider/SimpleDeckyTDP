@@ -52,6 +52,12 @@ ryzenadj = install_stub(
 plugin_settings = install_stub(
   "plugin_settings",
   get_saved_settings=lambda: {"minTdp": 5},
+  get_nested_setting=lambda key: False,
+)
+ryzenadj = install_stub(
+  "ryzenadj",
+  get_ryzenadj_path=Mock(return_value=None),
+  set_tdp_limits_mw=Mock(return_value=True),
 )
 
 devices = types.ModuleType("devices")
