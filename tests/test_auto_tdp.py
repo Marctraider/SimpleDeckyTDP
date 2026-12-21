@@ -44,6 +44,11 @@ mangohud = install_stub(
   send_logging_command=Mock(return_value=True),
   find_latest_log=Mock(return_value=None),
 )
+ryzenadj = install_stub(
+  "ryzenadj",
+  get_ryzenadj_path=Mock(return_value=None),
+  set_tdp_limits_mw=Mock(return_value=True),
+)
 plugin_settings = install_stub(
   "plugin_settings",
   get_saved_settings=lambda: {"minTdp": 5},
@@ -54,10 +59,14 @@ devices.__path__ = []
 lenovo = install_stub(
   "devices.lenovo",
   STAPM_SUFFIX="ppt_pl1_spl",
+  SLOW_SUFFIX="ppt_pl2_sppt",
+  FAST_SUFFIX="ppt_pl3_fppt",
   supports_wmi_tdp=lambda: True,
   get_tdp_limit=lambda suffix: (5, 35),
   get_tdp_increment=lambda suffix: 1,
-  read_current_tdp_values=lambda: {"spl": 15, "sppt": 17, "fppt": 19},
+  read_current_tdp_values=Mock(
+    return_value={"spl": 20, "sppt": 23, "fppt": 26}
+  ),
   set_tdp=Mock(return_value=True),
 )
 devices.lenovo = lenovo
@@ -71,20 +80,65 @@ class AutoTdpControllerTests(unittest.TestCase):
   def setUp(self):
     cpu_utils.set_tdp.reset_mock()
     cpu_utils.set_tdp.return_value = True
+    ryzenadj.get_ryzenadj_path.reset_mock()
+    ryzenadj.get_ryzenadj_path.return_value = None
+    ryzenadj.set_tdp_limits_mw.reset_mock()
+    ryzenadj.set_tdp_limits_mw.return_value = True
+    lenovo.read_current_tdp_values.reset_mock()
+    lenovo.read_current_tdp_values.return_value = {
+      "spl": 20,
+      "sppt": 23,
+      "fppt": 26,
+    }
     decky_plugin.logger.info.reset_mock()
     decky_plugin.logger.warning.reset_mock()
     decky_plugin.logger.error.reset_mock()
 
-  def test_controller_quantizes_to_firmware_increment(self):
+  def test_controller_supports_firmware_and_milliwatt_steps(self):
     one_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 1)
     two_watt = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 2)
+    one_tenth = auto_tdp.HandheldCompanionStyleController(5, 20, 60, 0.1)
 
     self.assertEqual(one_watt._quantize(16.4), 16)
     self.assertEqual(two_watt._quantize(16.4), 17)
     self.assertEqual(two_watt._quantize(5), 5)
     self.assertEqual(two_watt._quantize(20), 19)
+    self.assertEqual(one_tenth._quantize(16.44), 16.4)
+    self.assertEqual(one_tenth._quantize(16.46), 16.5)
 
-  def test_none_from_tdp_setter_is_a_failure(self):
+  def test_controller_drops_only_100mw_per_interval(self):
+    controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
+    controller.first_sample = False
+    controller.previous_fps = 65
+    controller.spl = 25.0
+
+    result = controller.update(65)
+
+    self.assertAlmostEqual(result, 24.9)
+
+  def test_controller_recovers_much_faster_when_fps_drops(self):
+    controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
+    controller.first_sample = False
+    controller.previous_fps = 20
+    controller.spl = 20.0
+
+    result = controller.update(20)
+
+    self.assertGreater(result - 20.0, 1.0)
+    self.assertEqual(result, 25.0)
+
+  def test_milliwatt_limits_preserve_profile_boost_offsets(self):
+    ranges = {
+      "spl": (5, 35),
+      "sppt": (5, 37),
+      "fppt": (5, 45),
+    }
+
+    limits = auto_tdp.profile_power_limits_mw(24.9, 5, 10, ranges)
+
+    self.assertEqual(limits, (24900, 29900, 34900))
+
+  def test_none_from_wmi_tdp_setter_is_a_failure(self):
     service = auto_tdp.AutoTdpControllerService()
     service.sppt_offset = 2
     service.fppt_offset = 4
@@ -101,13 +155,62 @@ class AutoTdpControllerTests(unittest.TestCase):
     service.sppt_offset = 2
     service.fppt_offset = 4
     service.controller = auto_tdp.HandheldCompanionStyleController(5, 20, 60)
+    lenovo.read_current_tdp_values.return_value = {
+      "spl": 15, "sppt": 17, "fppt": 19
+    }
 
     result = service._apply_spl_locked(16, force=True)
 
     self.assertIs(result, True)
-    self.assertEqual(service.last_applied_spl, 15)
+    self.assertEqual(service.last_applied_spl, 15.0)
     self.assertEqual(service.controller.spl, 15.0)
 
+  def test_ryzenadj_backend_writes_milliwatts(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.write_backend = "ryzenadj_mw"
+    service.firmware_ranges = {
+      "spl": (5, 35),
+      "sppt": (5, 37),
+      "fppt": (5, 45),
+    }
+    service.sppt_offset = 5
+    service.fppt_offset = 10
+    service.controller = auto_tdp.HandheldCompanionStyleController(
+      5, 35, 60, 0.1
+    )
+
+    result = service._apply_spl_locked(24.9, force=True)
+
+    self.assertIs(result, True)
+    ryzenadj.set_tdp_limits_mw.assert_called_once_with(
+      24900, 29900, 34900
+    )
+    self.assertAlmostEqual(service.last_applied_spl, 24.9)
+
+  def test_ryzenadj_failure_falls_back_to_wmi_firmware_step(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = True
+    service.write_backend = "ryzenadj_mw"
+    service.firmware_spl_increment = 1.0
+    service.firmware_ranges = {
+      "spl": (5, 35),
+      "sppt": (5, 37),
+      "fppt": (5, 45),
+    }
+    service.sppt_offset = 2
+    service.fppt_offset = 4
+    service.controller = auto_tdp.HandheldCompanionStyleController(
+      5, 20, 60, 0.1
+    )
+    service.controller.spl = 16.4
+    ryzenadj.set_tdp_limits_mw.return_value = False
+
+    result = service._write_spl_now_locked(16.4)
+
+    self.assertIsNone(result)
+    self.assertEqual(service.write_backend, "lenovo_wmi")
+    self.assertEqual(service.spl_increment, 1.0)
+    self.assertEqual(service.pending_spl, 16.0)
 
   def test_cooldown_queues_latest_value_and_flushes_when_ready(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -128,7 +231,7 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     cpu_utils.set_tdp.assert_called_once_with(15, 17, 19)
     self.assertIsNone(service.pending_spl)
-    self.assertEqual(service.last_applied_spl, 15)
+    self.assertEqual(service.last_applied_spl, 20.0)
 
   def test_absent_mangohud_socket_does_not_disable_profile_ownership(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -142,10 +245,15 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertTrue(service.owns_profile)
     decky_plugin.logger.warning.assert_called_once()
 
-  def test_initial_profile_spl_obeys_firmware_increment(self):
+  def test_initial_profile_starts_at_wmi_ceiling_and_uses_ryzenadj_step(self):
     service = auto_tdp.AutoTdpControllerService()
-    service._supported_minimum = Mock(return_value=(5, 35, 2))
-    service._apply_spl_locked = Mock(return_value=True)
+    service._supported_minimum = Mock(return_value=(
+      5,
+      35,
+      1,
+      {"spl": (5, 35), "sppt": (5, 37), "fppt": (5, 45)},
+    ))
+    ryzenadj.get_ryzenadj_path.return_value = "/usr/bin/ryzenadj"
 
     configured = service.configure(
       {
@@ -155,18 +263,52 @@ class AutoTdpControllerTests(unittest.TestCase):
         "autoTdpEnabled": True,
         "autoTdpTargetFps": 60,
       },
-      "step-profile",
+      "fine-step-profile",
     )
 
     self.assertTrue(configured)
-    service._apply_spl_locked.assert_called_once_with(19, force=True)
-    self.assertEqual(service.last_control_at > 0, True)
+    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    self.assertEqual(service.write_backend, "ryzenadj_mw")
+    self.assertAlmostEqual(service.spl_increment, 0.1)
+    self.assertAlmostEqual(service.controller.spl, 20.0)
+    self.assertAlmostEqual(service.pending_spl, 20.0)
+    self.assertTrue(service.owns_profile)
+
+  def test_initial_profile_uses_firmware_step_without_ryzenadj(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service._supported_minimum = Mock(return_value=(
+      5,
+      35,
+      2,
+      {"spl": (5, 35), "sppt": (5, 37), "fppt": (5, 45)},
+    ))
+
+    configured = service.configure(
+      {
+        "tdp": 20,
+        "spptOffset": 3,
+        "fpptOffset": 6,
+        "autoTdpEnabled": True,
+        "autoTdpTargetFps": 60,
+      },
+      "wmi-step-profile",
+    )
+
+    self.assertTrue(configured)
+    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    self.assertEqual(service.write_backend, "lenovo_wmi")
+    self.assertAlmostEqual(service.spl_increment, 2.0)
+    self.assertEqual(service.last_applied_spl, 20.0)
 
   def test_new_configuration_resets_logging_restart_guard(self):
     service = auto_tdp.AutoTdpControllerService()
     service.logging_restart_attempted = True
-    service._supported_minimum = Mock(return_value=(5, 35, 1))
-    service._apply_spl_locked = Mock(return_value=True)
+    service._supported_minimum = Mock(return_value=(
+      5,
+      35,
+      1,
+      {"spl": (5, 35), "sppt": (5, 37), "fppt": (5, 45)},
+    ))
 
     configured = service.configure(
       {
