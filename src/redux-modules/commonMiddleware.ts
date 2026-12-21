@@ -12,6 +12,7 @@ import {
 } from "./settingsSlice";
 import {
   setSetting,
+  setPollTdp,
   persistCpuBoost,
   setEpp,
   setPowerGovernor,
@@ -36,10 +37,11 @@ export const commonMiddleware =
       });
     }
     if (action.type === updateMinTdp.type) {
-      setSetting({
+      void Promise.resolve(setSetting({
         name: "minTdp",
         value: action.payload,
-      });
+      })).then(() => setPollTdp({ currentGameId: activeGameId }))
+        .catch((error) => console.error("Failed to apply the updated TDP minimum", error));
     }
 
     if (action.type === updatePowerGovernor.type) {
@@ -60,10 +62,11 @@ export const commonMiddleware =
     }
 
     if (action.type === updateMaxTdp.type) {
-      setSetting({
+      void Promise.resolve(setSetting({
         name: "maxTdp",
         value: action.payload,
-      });
+      })).then(() => setPollTdp({ currentGameId: activeGameId }))
+        .catch((error) => console.error("Failed to apply the updated TDP maximum", error));
     }
 
     if (action.type === updateAdvancedOption.type) {
