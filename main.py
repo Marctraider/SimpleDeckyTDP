@@ -242,6 +242,16 @@ class Plugin:
       return
     settings = get_saved_settings()
     max_tdp = settings.get('maxTdp')
+    if not isinstance(max_tdp, (int, float)) or max_tdp <= 0:
+      # get_settings() supplies firmware defaults to the UI without forcing
+      # them into settings.json. Resolve the same firmware ceiling here so
+      # Max TDP on Resume/Profile Change also works on a clean install.
+      if device_utils.is_intel():
+        _minimum, max_tdp = cpu_utils.get_intel_tdp_limits()
+      else:
+        device_range = cpu_utils.get_default_tdp_range()
+        max_tdp = device_range[1] if device_range else None
+
     if isinstance(max_tdp, (int, float)) and max_tdp > 0:
       cpu_utils.set_tdp(max_tdp)
 
