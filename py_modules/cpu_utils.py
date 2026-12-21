@@ -60,9 +60,52 @@ def intel_tdp_path():
 
   return INTEL_TDP_PATH
 
+def clamp_tdp_to_saved_range(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
+  """Enforce the user's device-wide SPL range while preserving boost offsets."""
+  requested_spl = int(tdp)
+  sppt_offset = (
+    max(0, int(sppt_tdp) - requested_spl)
+    if sppt_tdp is not None else 0
+  )
+  fppt_offset = (
+    max(sppt_offset, int(fppt_tdp) - requested_spl)
+    if fppt_tdp is not None else sppt_offset
+  )
+
+  settings = get_saved_settings()
+  minimum = settings.get("minTdp")
+  maximum = settings.get("maxTdp")
+  if isinstance(minimum, (int, float)) and not isinstance(minimum, bool):
+    minimum = int(minimum)
+  else:
+    minimum = None
+  if isinstance(maximum, (int, float)) and not isinstance(maximum, bool):
+    maximum = int(maximum)
+  else:
+    maximum = None
+
+  if minimum is not None and maximum is not None and minimum > maximum:
+    # Invalid persisted limits must not create an inverted clamp interval.
+    minimum = maximum
+  if minimum is not None:
+    requested_spl = max(minimum, requested_spl)
+  if maximum is not None:
+    requested_spl = min(maximum, requested_spl)
+
+  return (
+    requested_spl,
+    requested_spl + sppt_offset,
+    requested_spl + fppt_offset,
+  )
+
+
 def set_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
   if not advanced_options.tdp_control_enabled():
     return False
+
+  tdp, sppt_tdp, fppt_tdp = clamp_tdp_to_saved_range(
+    tdp, sppt_tdp, fppt_tdp
+  )
 
   if device_utils.is_steam_deck():
     return steam_deck.set_tdp(tdp)
@@ -383,7 +426,7 @@ def execute_tdp_command(tdp, tdp_path):
   try:
     if os.path.exists(tdp_path):
       with open(tdp_path, 'w') as file:
-        file.write(tdp_microwatts)
+        file.write(str(tdp_microwatts))
         file.close()
     else:
       # fallback to tdp via subprocess
