@@ -58,7 +58,7 @@ const AutoTdp = () => {
   const statusLabel = !enabled
     ? null
     : status?.state === "active"
-      ? `Active · ${status.currentSpl ?? "—"} W SPL · firmware step ${status.splIncrement}`
+      ? `Active · ${Number(status.currentSpl ?? 0).toFixed(1)} W SPL · ${status.splIncrement.toFixed(1)} W steps (${status.writeBackend === "ryzenadj_mw" ? "RyzenAdj" : "Lenovo WMI"})`
       : status?.state === "waiting_for_mangohud"
         ? "Waiting for a MangoHud-enabled game; holding the profile SPL."
         : status?.state === "waiting_for_telemetry"
