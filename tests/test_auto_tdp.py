@@ -551,7 +551,7 @@ class AutoTdpControllerTests(unittest.TestCase):
   def test_telemetry_recovery_does_not_replay_old_rows_from_same_csv(self):
     tail = auto_tdp.MangoHudCsvTail()
     with tempfile.NamedTemporaryFile(mode="wb", delete=False) as stream:
-      stream.write(b"fps,frametime\\n59,16.9\\n")
+      stream.write(b"fps,frametime\n59,16.9\n")
       path = stream.name
 
     try:
@@ -583,7 +583,7 @@ class AutoTdpControllerTests(unittest.TestCase):
         self.assertIsNone(service.last_sample_at)
 
         with open(path, "ab") as stream:
-          stream.write(b"61,16.4\\n")
+          stream.write(b"61,16.4\n")
 
         service._handle_telemetry_recovery_locked(12.1)
 
