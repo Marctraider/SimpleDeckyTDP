@@ -327,8 +327,8 @@ class AutoTdpControllerTests(unittest.TestCase):
     service._apply_spl_locked = Mock(return_value=True)
     service.last_control_at = 0.0
     service.pending_samples = [
-      auto_tdp.MangoHudSample(60, 16.7),
-      auto_tdp.MangoHudSample(18, 55.6),
+      auto_tdp.MangoHudSample(60),
+      auto_tdp.MangoHudSample(18),
     ]
 
     with patch.object(auto_tdp.time, "monotonic", return_value=2.0):
@@ -507,17 +507,17 @@ class AutoTdpControllerTests(unittest.TestCase):
       with patch.object(module, "get_log_directory", return_value=log_dir):
         self.assertEqual(module.find_latest_log(50), live_log)
 
-  def test_csv_tail_reads_fps_and_frametime(self):
+  def test_csv_tail_reads_fps_without_parsing_frametime(self):
     tail = auto_tdp.MangoHudCsvTail()
     with tempfile.NamedTemporaryFile(mode="wb", delete=False) as stream:
-      stream.write(b"fps,frametime\n59.5,16.8\n")
+      stream.write(b"fps,frametime\n59.5,not-a-number\n")
       path = stream.name
 
     try:
       samples = tail.read_new(path)
       self.assertEqual(len(samples), 1)
       self.assertAlmostEqual(samples[0].fps, 59.5)
-      self.assertAlmostEqual(samples[0].frametime_ms, 16.8)
+      self.assertFalse(hasattr(samples[0], "frametime_ms"))
       self.assertEqual(tail.read_new(path), [])
     finally:
       os.unlink(path)
