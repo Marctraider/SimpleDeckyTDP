@@ -60,7 +60,7 @@ const AutoTdp = () => {
     : status?.state === "active"
       ? `Active · ${Number(status.currentSpl ?? 0).toFixed(1)} W SPL · ${status.splIncrement.toFixed(1)} W steps (${status.writeBackend === "ryzenadj_mw" ? "RyzenAdj" : "Lenovo WMI"})`
       : status?.state === "waiting_for_mangohud"
-        ? "Waiting for a MangoHud-enabled game; holding the profile SPL."
+        ? "Waiting for Gamescope mangoapp telemetry; holding the profile SPL."
         : status?.state === "waiting_for_telemetry"
           ? "MangoHud logging started; waiting for FPS samples."
           : status?.state === "fallback"
@@ -78,7 +78,7 @@ const AutoTdp = () => {
           onChange={(value: boolean) => dispatch(setAutoTdpEnabled(value))}
           description={t(
             "AUTO_TDP_DESCRIPTION",
-            "Automatically adjusts sustained TDP to maintain the target FPS. Requires MangoHud enabled for the game in its launch options. RyzenAdj is required for granular 0.1 W steps; without it, Auto TDP still works via Lenovo WMI but uses the firmware's coarser step size.",
+            "Automatically adjusts sustained TDP to maintain the target FPS using Gamescope's mangoapp CSV telemetry in Steam Game Mode. No per-game MangoHud launch option is required. RyzenAdj is required for granular 0.1 W steps; without it, Auto TDP still works via Lenovo WMI but uses the firmware's coarser step size.",
           )}
           highlightOnFocus
         />

@@ -42,6 +42,9 @@ device_utils = install_stub("device_utils", is_legion_go_2=lambda: True)
 mangohud = install_stub(
   "mangohud",
   set_logging=Mock(return_value=1),
+  enable_mangoapp_logging=Mock(return_value=None),
+  disable_mangoapp_logging=Mock(return_value=True),
+  get_log_directory=Mock(return_value="/tmp/auto-tdp-logs"),
   cleanup_logs=Mock(return_value=0),
   get_control_sockets=Mock(return_value=[]),
   send_logging_command=Mock(return_value=True),
@@ -137,6 +140,41 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(minimum, 8)
     self.assertEqual(maximum, 18)
     self.assertEqual(increment, 1)
+
+
+  def test_discover_logging_uses_gamescope_mangoapp_config(self):
+    service = auto_tdp.AutoTdpControllerService()
+    mangohud.enable_mangoapp_logging.reset_mock()
+    mangohud.enable_mangoapp_logging.return_value = "/tmp/mangohud.123"
+
+    with patch.object(auto_tdp.time, "time", return_value=100.0):
+      service._discover_logging_locked(10.0)
+
+    mangohud.enable_mangoapp_logging.assert_called_once_with(
+      "/tmp/auto-tdp-logs",
+      auto_tdp.MANGOAPP_LOG_INTERVAL_MS,
+    )
+    self.assertEqual(service.mangoapp_config_path, "/tmp/mangohud.123")
+    self.assertEqual(service.logging_started_at, 100.0)
+    self.assertEqual(service.logging_started_monotonic, 10.0)
+
+  def test_discover_logging_preserves_csv_tail_when_same_file_returns(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.mangoapp_config_path = "/tmp/mangohud.123"
+    service.logging_started_at = 100.0
+    service.logging_started_monotonic = 10.0
+    service.log_path = None
+    from pathlib import Path
+    service.csv_tail.path = Path("/tmp/auto.csv")
+    service.csv_tail.offset = 128
+    mangohud.enable_mangoapp_logging.return_value = "/tmp/mangohud.123"
+    mangohud.find_latest_log.return_value = "/tmp/auto.csv"
+
+    service._discover_logging_locked(11.1)
+
+    self.assertEqual(service.log_path, "/tmp/auto.csv")
+    self.assertEqual(str(service.csv_tail.path), "/tmp/auto.csv")
+    self.assertEqual(service.csv_tail.offset, 128)
 
   def test_reading_fps_samples_rearms_logging_recovery(self):
     service = auto_tdp.AutoTdpControllerService()

@@ -28,6 +28,8 @@ TELEMETRY_POLL_SECONDS = 0.25
 TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
 TELEMETRY_RECOVERY_RETRY_SECONDS = 5.0
+MANGOAPP_CONFIG_REFRESH_SECONDS = 1.0
+MANGOAPP_LOG_INTERVAL_MS = 250
 MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
 HISTORY_SIZE = 6
 RYZENADJ_TDP_INCREMENT_W = 0.1
@@ -292,6 +294,8 @@ class AutoTdpControllerService:
     self.pending_samples = []
     self.pending_spl = None
     self.enabled_sockets = set()
+    self.mangoapp_config_path = None
+    self.next_mangoapp_config_check_at = 0.0
     self.failure_count = 0
     self.pending_restore = None
     self.logging_restart_attempted = False
@@ -440,6 +444,8 @@ class AutoTdpControllerService:
       self.last_sample_at = None
       self.last_control_at = time.monotonic()
       self.enabled_sockets.clear()
+      self.mangoapp_config_path = None
+      self.next_mangoapp_config_check_at = 0.0
       self.failure_count = 0
       self.pending_restore = None
       self.logging_restart_attempted = False
@@ -552,17 +558,20 @@ class AutoTdpControllerService:
 
   def _stop_logging_locked(self):
     try:
-      mangohud.set_logging(False)
+      # Gamescope's mangoapp uses autostart_log rather than the per-game
+      # MangoHud control socket. Remove our block when Auto TDP stops.
+      mangohud.disable_mangoapp_logging(self.mangoapp_config_path)
     except Exception as error:
-      decky_plugin.logger.warning(f"Auto TDP could not stop MangoHud logging: {error}")
+      decky_plugin.logger.warning(f"Auto TDP could not disable mangoapp logging: {error}")
     if self.log_path:
       try:
-        # Without a discovered path, do not risk deleting a CSV MangoHud may
-        # still be creating. The next discovered log will trigger pruning.
+        # Protect the current CSV while pruning older closed logs.
         mangohud.cleanup_logs(active_path=self.log_path)
       except Exception as error:
         decky_plugin.logger.warning(f"Auto TDP could not prune MangoHud logs: {error}")
     self.enabled_sockets.clear()
+    self.mangoapp_config_path = None
+    self.next_mangoapp_config_check_at = 0.0
 
   def _wait_for_write_cooldown_locked(self):
     """Wait until at least 1.01 seconds have elapsed after the last WMI sequence."""
@@ -763,18 +772,28 @@ class AutoTdpControllerService:
     self.thread = None
 
   def _discover_logging_locked(self, now):
-    sockets = set(mangohud.get_control_sockets())
-    self.enabled_sockets.intersection_update(sockets)
-
-    for socket_name in sockets:
-      if socket_name in self.enabled_sockets:
-        continue
-      if mangohud.send_logging_command(socket_name, True):
-        self.enabled_sockets.add(socket_name)
-        if self.logging_started_at is None:
-          self.logging_started_at = time.time()
-          self.logging_started_monotonic = now
-          decky_plugin.logger.info("Auto TDP started MangoHud telemetry logging")
+    # Steam Game Mode runs MangoHud through Gamescope's mangoapp. Steam passes
+    # mangoapp a generated MANGOHUD_CONFIGFILE (usually under /tmp), so writing
+    # the user's global MangoHud.conf does not reliably configure this logger.
+    # Re-check periodically because Steam rewrites the temporary file when
+    # the performance overlay level changes.
+    if now >= self.next_mangoapp_config_check_at:
+      self.next_mangoapp_config_check_at = (
+        now + MANGOAPP_CONFIG_REFRESH_SECONDS
+      )
+      config_path = mangohud.enable_mangoapp_logging(
+        mangohud.get_log_directory(),
+        MANGOAPP_LOG_INTERVAL_MS,
+      )
+      if config_path and config_path != self.mangoapp_config_path:
+        self.mangoapp_config_path = config_path
+        self.logging_started_at = time.time()
+        self.logging_started_monotonic = now
+        self.no_socket_warned = False
+        decky_plugin.logger.info(
+          "Auto TDP enabled telemetry through Gamescope mangoapp: "
+          f"{config_path}"
+        )
 
     if self.logging_started_at is None:
       return
@@ -782,14 +801,15 @@ class AutoTdpControllerService:
     latest_log = mangohud.find_latest_log(self.logging_started_at - 2.0)
     if latest_log and latest_log != self.log_path:
       self.log_path = latest_log
-      self.csv_tail = MangoHudCsvTail()
+      # Initialize the CSV header/offset but discard existing rows, so no
+      # pre-session FPS data can be mistaken for live telemetry. The tail
+      # keeps its offset if the same file is rediscovered after fallback.
+      self.csv_tail.read_new(latest_log)
       try:
-        # A new file indicates MangoHud rotated its duration-limited log.
-        # Prune closed files while protecting the newly active CSV.
         mangohud.cleanup_logs(active_path=latest_log)
       except Exception as error:
-        decky_plugin.logger.warning(f"Auto TDP could not prune rotated MangoHud logs: {error}")
-      decky_plugin.logger.info(f"Auto TDP reading MangoHud log: {latest_log}")
+        decky_plugin.logger.warning(f"Auto TDP could not prune MangoHud logs: {error}")
+      decky_plugin.logger.info(f"Auto TDP reading mangoapp CSV log: {latest_log}")
 
   def _read_samples_locked(self, now):
     if not self.log_path:
@@ -831,53 +851,37 @@ class AutoTdpControllerService:
 
   def _handle_telemetry_health_locked(self, now):
     if self.logging_started_monotonic is None:
-      # No active MangoHud control socket usually means no game is running yet.
-      # Keep the profile's maximum SPL in place and continue looking for a
-      # socket instead of timing out Auto TDP before a game is launched.
+      # No Gamescope mangoapp config means Steam Game Mode telemetry is not
+      # available yet. Keep the profile SPL and continue looking for mangoapp.
       if (
         self.session_started_monotonic is not None
         and now - self.session_started_monotonic > LOG_START_TIMEOUT_SECONDS
         and not self.no_socket_warned
       ):
         decky_plugin.logger.warning(
-          "Auto TDP is waiting for a MangoHud control socket; "
+          "Auto TDP is waiting for the Gamescope mangoapp config; "
           "holding the profile SPL until telemetry becomes available"
         )
         self.no_socket_warned = True
       return
 
-    last_activity = self.last_sample_at or self.logging_started_monotonic
-    if (
-      now - last_activity > 2.5
-      and not self.logging_restart_attempted
-    ):
-      restarted = mangohud.set_logging(True)
-      self.logging_restart_attempted = True
-      if restarted:
-        self.logging_started_at = time.time() - 1.0
-        self.log_path = None
-        self.csv_tail = MangoHudCsvTail()
-        decky_plugin.logger.warning(
-          "Auto TDP restarted MangoHud logging after a telemetry stall"
-        )
-
     if self.last_sample_at is None:
       if now - self.logging_started_monotonic > LOG_START_TIMEOUT_SECONDS:
         decky_plugin.logger.warning(
-          "Auto TDP did not receive MangoHud CSV samples; "
+          "Auto TDP did not receive Gamescope mangoapp CSV samples; "
           "falling back to the profile SPL"
         )
         self._restore_profile_after_failure_locked(
-          "MangoHud logging started but no CSV telemetry arrived"
+          "Gamescope mangoapp logging started but no CSV telemetry arrived"
         )
       return
 
     if now - self.last_sample_at > TELEMETRY_STALE_SECONDS:
       decky_plugin.logger.warning(
-        "Auto TDP MangoHud telemetry became stale; falling back to the profile SPL"
+        "Auto TDP Gamescope mangoapp telemetry became stale; falling back to the profile SPL"
       )
       self._restore_profile_after_failure_locked(
-        "MangoHud telemetry became stale"
+        "Gamescope mangoapp telemetry became stale"
       )
 
   def _restore_profile_after_failure_locked(self, reason):

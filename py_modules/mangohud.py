@@ -1,7 +1,7 @@
+import glob
 import os
 import pwd
 import re
-import socket
 import time
 
 import decky_plugin
@@ -10,12 +10,9 @@ DEFAULT_FPS_LIMIT = 60
 DEFAULT_FPS_LIMIT_METHOD = "late"
 MANAGED_HEADER = "# Managed by SimpleDeckyTDP: FPS limiter"
 AUTO_TDP_HEADER = "# Managed by SimpleDeckyTDP: Auto TDP telemetry"
-AUTO_TDP_CONTROL = "control=SimpleDeckyTDP-%p"
-AUTO_TDP_LOG_INTERVAL = "log_interval=250"
-# Rotate long-running CSV sessions every six hours. Auto TDP detects the
-# logger's stop and starts a fresh CSV without interrupting the controller.
-AUTO_TDP_LOG_DURATION_SECONDS = 6 * 60 * 60
-AUTO_TDP_LOG_DURATION = f"log_duration={AUTO_TDP_LOG_DURATION_SECONDS}"
+MANGOAPP_LOG_BEGIN = "# BEGIN SimpleDeckyTDP Auto TDP telemetry"
+MANGOAPP_LOG_END = "# END SimpleDeckyTDP Auto TDP telemetry"
+MANGOAPP_LOG_INTERVAL_MS = 250
 MAX_LOG_AGE_SECONDS = 14 * 24 * 60 * 60
 MAX_LOG_DIRECTORY_BYTES = 256 * 1024 * 1024
 MAX_LOG_FILES = 80
@@ -51,44 +48,148 @@ def get_log_directory():
   return os.path.join(os.path.dirname(get_config_path()), "auto-tdp-logs")
 
 
-def get_control_sockets():
-  """Return SimpleDeckyTDP MangoHud abstract control-socket names."""
-  prefix = "@SimpleDeckyTDP-"
-  names = []
+def find_mangoapp_config():
+  """Find the config file used by the running Gamescope mangoapp process."""
+  mangoapp_owners = []
+
   try:
-    with open("/proc/net/unix", "r", encoding="utf-8") as stream:
-      next(stream, None)
-      for line in stream:
-        fields = line.rstrip().split(maxsplit=7)
-        if len(fields) == 8 and fields[7].startswith(prefix):
-          names.append(fields[7])
+    with os.scandir("/proc") as processes:
+      for process in processes:
+        if not process.name.isdigit():
+          continue
+        process_dir = process.path
+        try:
+          with open(os.path.join(process_dir, "comm"), "r", encoding="utf-8") as stream:
+            if stream.read().strip() != "mangoapp":
+              continue
+
+          process_stat = os.stat(process_dir)
+          owner = (process_stat.st_uid, process_stat.st_gid)
+          mangoapp_owners.append(owner)
+
+          with open(os.path.join(process_dir, "environ"), "rb") as stream:
+            environment = stream.read()
+          for entry in environment.split(b"\\0"):
+            if not entry.startswith(b"MANGOHUD_CONFIGFILE="):
+              continue
+            config_path = entry.split(b"=", 1)[1].decode("utf-8", errors="replace")
+            if config_path and os.path.isfile(config_path):
+              return config_path, owner
+        except OSError:
+          continue
   except OSError:
-    return []
-  return names
+    return None, None
+
+  # Steam may expose its temporary config only via /tmp rather than the
+  # mangoapp environment. Only use this fallback while mangoapp is running.
+  if not mangoapp_owners:
+    return None, None
+
+  candidates = []
+  for config_path in glob.glob("/tmp/mangohud.*"):
+    try:
+      stat = os.stat(config_path)
+      if os.path.isfile(config_path):
+        candidates.append((stat.st_mtime, config_path, (stat.st_uid, stat.st_gid)))
+    except OSError:
+      continue
+
+  if not candidates:
+    return None, mangoapp_owners[0]
+  _mtime, config_path, owner = max(candidates)
+  return config_path, owner
 
 
-def send_logging_command(socket_name, enabled):
-  """Control classic MangoHud logging through its abstract Unix socket."""
-  command = b":logging=1;" if enabled else b":logging=0;"
-  client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-  client.settimeout(0.5)
+def _strip_mangoapp_logging_block(content):
+  lines = []
+  inside_block = False
+  for line in content.splitlines():
+    if line.strip() == MANGOAPP_LOG_BEGIN:
+      inside_block = True
+      continue
+    if line.strip() == MANGOAPP_LOG_END:
+      inside_block = False
+      continue
+    if not inside_block:
+      lines.append(line)
+  return "\\n".join(lines)
+
+
+def _write_mangoapp_config(config_path, content):
+  # Keep the existing inode: mangoapp watches its config file for IN_MODIFY.
+  with open(config_path, "w", encoding="utf-8") as stream:
+    stream.write(content)
+    stream.flush()
+    os.fsync(stream.fileno())
+
+
+def enable_mangoapp_logging(log_dir=None, interval_ms=MANGOAPP_LOG_INTERVAL_MS):
+  """Enable CSV logging in the config that Gamescope's mangoapp actually uses.
+
+  This is the mangoapp integration used by DeckyTDPTuner: configure
+  autostart_log in Steam's live MANGOHUD_CONFIGFILE rather than depending on
+  a per-game MangoHud control socket.
+  """
+  config_path, owner = find_mangoapp_config()
+  if not config_path:
+    return None
+
+  log_dir = log_dir or get_log_directory()
+  _ensure_directory(log_dir, owner)
+  if owner and os.geteuid() == 0:
+    try:
+      os.chown(log_dir, owner[0], owner[1])
+      os.chmod(log_dir, 0o755)
+    except OSError:
+      pass
+
   try:
-    client.connect("\0" + socket_name.lstrip("@"))
-    client.sendall(command)
-    return True
-  except OSError:
+    with open(config_path, "r", encoding="utf-8") as stream:
+      existing = stream.read()
+
+    block = (
+      f"{MANGOAPP_LOG_BEGIN}\\n"
+      f"output_folder={log_dir}\\n"
+      "autostart_log=1\\n"
+      f"log_interval={int(interval_ms)}\\n"
+      f"{MANGOAPP_LOG_END}\\n"
+    )
+    base = _strip_mangoapp_logging_block(existing).rstrip("\\n")
+    updated = (base + "\\n\\n" if base else "") + block
+    if updated != existing:
+      _write_mangoapp_config(config_path, updated)
+      decky_plugin.logger.info(
+        f"Auto TDP enabled CSV logging in Gamescope mangoapp config: {config_path}"
+      )
+    return config_path
+  except (OSError, UnicodeError) as error:
+    decky_plugin.logger.warning(
+      f"Auto TDP could not update Gamescope mangoapp config {config_path}: {error}"
+    )
+    return None
+
+
+def disable_mangoapp_logging(config_path=None):
+  """Remove SimpleDeckyTDP's autostart block from the mangoapp config."""
+  if not config_path:
+    config_path, _owner = find_mangoapp_config()
+  if not config_path:
     return False
-  finally:
-    client.close()
 
-
-def set_logging(enabled):
-  """Start or stop logging on every configured MangoHud instance."""
-  return sum(
-    1 for name in get_control_sockets()
-    if send_logging_command(name, enabled)
-  )
-
+  try:
+    with open(config_path, "r", encoding="utf-8") as stream:
+      existing = stream.read()
+    updated = _strip_mangoapp_logging_block(existing).rstrip("\\n")
+    if existing.endswith("\\n") and updated:
+      updated += "\\n"
+    if updated != existing:
+      _write_mangoapp_config(config_path, updated)
+    return True
+  except (OSError, UnicodeError) as error:
+    decky_plugin.logger.warning(
+      f"Auto TDP could not remove mangoapp logging config {config_path}: {error}"
+    )
+    return False
 
 def cleanup_logs(active_path=None):
   """Keep the Auto TDP CSV directory bounded by age, size and file count.
@@ -241,9 +342,6 @@ def apply_profile(profile):
   config_dir = os.path.dirname(config_path)
   owner = _target_user_owner()
   _ensure_directory(config_dir, owner)
-  log_dir = get_log_directory()
-  _ensure_directory(log_dir, owner)
-
   try:
     with open(config_path, "r", encoding="utf-8") as config_file:
       existing_content = config_file.read()
@@ -253,18 +351,24 @@ def apply_profile(profile):
     config_existed = False
 
   lines = existing_content.splitlines()
-  preserved_lines = [
-    line for line in lines
-    if not _is_active_option(line, "fps_limit")
-    and not _is_active_option(line, "fps_limit_method")
-    and not _is_active_flag(line, "no_display")
-    and not _is_active_option(line, "control")
-    and not _is_active_option(line, "log_interval")
-    and not _is_active_option(line, "log_duration")
-    and not _is_active_option(line, "output_folder")
-    and line.strip() != MANAGED_HEADER
-    and line.strip() != AUTO_TDP_HEADER
-  ]
+  # Remove only the legacy telemetry section from older plugin versions.
+  # Preserve unrelated user MangoHud control and logging settings.
+  preserved_lines = []
+  skip_legacy_lines = 0
+  for line in lines:
+    if line.strip() == AUTO_TDP_HEADER:
+      skip_legacy_lines = 4
+      continue
+    if skip_legacy_lines:
+      skip_legacy_lines -= 1
+      continue
+    if (
+      not _is_active_option(line, "fps_limit")
+      and not _is_active_option(line, "fps_limit_method")
+      and not _is_active_flag(line, "no_display")
+      and line.strip() != MANAGED_HEADER
+    ):
+      preserved_lines.append(line)
 
   content = "\n".join(preserved_lines).rstrip()
   if content:
