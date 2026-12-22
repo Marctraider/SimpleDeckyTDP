@@ -3,6 +3,7 @@ import os
 import pwd
 import re
 import stat
+import shutil
 import tempfile
 import time
 
@@ -444,6 +445,89 @@ def apply_profile(profile):
   )
 
   return config_path
+
+
+def reset_plugin_configuration():
+  """Remove SimpleDeckyTDP-owned MangoHud settings and Auto TDP log files.
+
+  Unrelated user MangoHud directives are deliberately retained. The live
+  Gamescope mangoapp config is Steam-managed, so only our marked telemetry
+  block is removed from it.
+  """
+  errors = []
+
+  try:
+    disable_mangoapp_logging()
+  except Exception as error:
+    errors.append(f"mangoapp logging config: {error}")
+    decky_plugin.logger.warning(
+      f"Could not remove Auto TDP mangoapp config block: {error}"
+    )
+
+  try:
+    config_path = get_config_path()
+    try:
+      with open(config_path, "r", encoding="utf-8") as stream:
+        existing = stream.read()
+    except FileNotFoundError:
+      existing = ""
+
+    lines = existing.splitlines()
+    has_managed_block = any(
+      line.strip() == MANAGED_HEADER for line in lines
+    )
+    if has_managed_block:
+      # apply_profile writes these three managed directives alongside the
+      # marker. Only remove them when the marker proves plugin ownership.
+      preserved = [
+        line for line in lines
+        if (
+          line.strip() != MANAGED_HEADER
+          and not _is_active_flag(line, "no_display")
+          and not _is_active_option(line, "fps_limit")
+          and not _is_active_option(line, "fps_limit_method")
+        )
+      ]
+      updated = "\\n".join(preserved).rstrip()
+      if existing.endswith("\\n") and updated:
+        updated += "\\n"
+
+      if updated != existing:
+        if not updated.strip():
+          if os.path.islink(config_path):
+            # Preserve the user's symlink while clearing its target.
+            _write_mangohud_config_atomically(
+              config_path,
+              "",
+              owner=_target_user_owner(),
+            )
+          else:
+            os.remove(config_path)
+        else:
+          _write_mangohud_config_atomically(
+            config_path,
+            updated,
+            owner=_target_user_owner(),
+          )
+  except FileNotFoundError:
+    pass
+  except Exception as error:
+    errors.append(f"MangoHud.conf: {error}")
+    decky_plugin.logger.warning(
+      f"Could not remove SimpleDeckyTDP FPS config: {error}"
+    )
+
+  try:
+    log_directory = get_log_directory()
+    if os.path.isdir(log_directory):
+      shutil.rmtree(log_directory)
+  except Exception as error:
+    errors.append(f"Auto TDP logs: {error}")
+    decky_plugin.logger.warning(
+      f"Could not remove Auto TDP log directory: {error}"
+    )
+
+  return not errors
 
 
 def initialize():
