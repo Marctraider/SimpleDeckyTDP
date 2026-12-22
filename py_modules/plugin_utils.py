@@ -17,39 +17,51 @@ def set_values_for_game_id(game_id):
   if tdp_profile:
     set_values_for_tdp_profile(tdp_profile, profile_id=game_id)
 
-def set_values_for_tdp_profile(
-  tdp_profile,
-  set_tdp = True,
-  set_gpu = True,
-  set_governor = True,
-  profile_id = "default",
-  retry_auto_tdp = False
-):
-  try:
-    mangohud.apply_profile(tdp_profile)
-  except Exception as e:
-    decky_plugin.logger.error(f'{__name__} failed to update MangoHud FPS config: {e}')
+PROFILE_APPLY_DOMAINS = frozenset({
+  "fps",
+  "tdp",
+  "gpu",
+  "cpu_boost",
+  "cpu_power",
+})
 
-  auto_tdp_managed_tdp = False
-  try:
-    auto_tdp_managed_tdp = auto_tdp.configure(
-      tdp_profile or {}, profile_id, retry_after_failure=retry_auto_tdp
-    )
-  except Exception as e:
-    decky_plugin.logger.error(f'{__name__} failed to configure Auto TDP: {e}')
+# Background polling keeps the hardware controls asserted, but does not touch
+# MangoHud's user config file or reinitialize the charge-limit subsystem.
+POLL_PROFILE_APPLY_DOMAINS = frozenset({
+  "tdp",
+  "gpu",
+  "cpu_boost",
+  "cpu_power",
+})
 
-  charge_limit.initialize_charge_limit()
-  if set_tdp and not auto_tdp_managed_tdp:
-    set_tdp_for_tdp_profile(tdp_profile)
-  if set_gpu:
-    set_gpu_for_tdp_profile(tdp_profile)
 
-  profile = tdp_profile
+def set_values_for_game_id(game_id):
+  tdp_profile = get_tdp_profile(game_id)
+  if tdp_profile:
+    set_values_for_tdp_profile(tdp_profile, profile_id=game_id)
 
+
+def _cpu_management_enabled():
   manual_cpu_management_enabled = advanced_options.get_setting(
     advanced_options.DefaultSettings.ENABLE_POWER_CONTROL.value
   )
+  automatic_cpu_management_enabled = advanced_options.get_setting(
+    advanced_options.DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT.value
+  )
+  return bool(
+    manual_cpu_management_enabled or automatic_cpu_management_enabled
+  )
 
+
+def apply_cpu_boost_for_tdp_profile(tdp_profile):
+  if _cpu_management_enabled():
+    set_cpu_boost_for_tdp_profile(tdp_profile)
+
+
+def apply_cpu_power_controls_for_tdp_profile(tdp_profile):
+  manual_cpu_management_enabled = advanced_options.get_setting(
+    advanced_options.DefaultSettings.ENABLE_POWER_CONTROL.value
+  )
   automatic_cpu_management_enabled = advanced_options.get_setting(
     advanced_options.DefaultSettings.ENABLE_AUTOMATIC_CPU_MANAGEMENT.value
   )
@@ -57,15 +69,82 @@ def set_values_for_tdp_profile(
   if not manual_cpu_management_enabled and not automatic_cpu_management_enabled:
     return
 
-  set_cpu_boost_for_tdp_profile(profile)
+  # When manual controls are disabled but automatic CPU management is active,
+  # keep the existing recommended governor/EPP defaults.
+  profile = (
+    tdp_profile
+    if manual_cpu_management_enabled
+    else power_utils.DEFAULT_CPU_PROFILE
+  )
+  sleep(0.3)
+  set_power_governor_for_tdp_profile(profile)
 
-  # if user has manual CPU controls disabled, use default CPU profile instead
-  if not manual_cpu_management_enabled:
-    profile = power_utils.DEFAULT_CPU_PROFILE
 
-  if set_governor:
-    sleep(0.3)
-    set_power_governor_for_tdp_profile(profile)
+def set_values_for_tdp_profile(
+  tdp_profile,
+  set_tdp = True,
+  set_gpu = True,
+  set_governor = True,
+  profile_id = "default",
+  retry_auto_tdp = False,
+  apply_domains = None
+):
+  if apply_domains is None:
+    # Preserve the full-apply behavior for intentional profile transitions.
+    domains = {"fps"}
+    if set_tdp:
+      domains.add("tdp")
+    if set_gpu:
+      domains.add("gpu")
+    if set_governor:
+      domains.update({"cpu_boost", "cpu_power"})
+  else:
+    domains = set(apply_domains)
+
+  unknown_domains = domains - PROFILE_APPLY_DOMAINS
+  if unknown_domains:
+    decky_plugin.logger.warning(
+      f"{__name__} ignored unknown profile apply domains: {sorted(unknown_domains)}"
+    )
+    domains &= PROFILE_APPLY_DOMAINS
+
+  # Each subsystem is isolated. A failure in one domain must not prevent the
+  # remaining domains from being applied.
+  if "fps" in domains:
+    try:
+      mangohud.apply_profile(tdp_profile)
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to update MangoHud FPS config: {e}')
+
+  if "tdp" in domains:
+    auto_tdp_managed_tdp = False
+    try:
+      auto_tdp_managed_tdp = auto_tdp.configure(
+        tdp_profile or {}, profile_id, retry_after_failure=retry_auto_tdp
+      )
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to configure Auto TDP: {e}')
+
+    if not auto_tdp_managed_tdp:
+      set_tdp_for_tdp_profile(tdp_profile)
+
+  if "gpu" in domains:
+    try:
+      set_gpu_for_tdp_profile(tdp_profile)
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to apply GPU profile: {e}')
+
+  if "cpu_boost" in domains:
+    try:
+      apply_cpu_boost_for_tdp_profile(tdp_profile)
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to apply CPU boost profile: {e}')
+
+  if "cpu_power" in domains:
+    try:
+      apply_cpu_power_controls_for_tdp_profile(tdp_profile)
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to apply CPU power controls: {e}')
 
 def set_power_governor_for_tdp_profile(tdp_profile):
   default_power_governor = power_utils.RECOMMENDED_DEFAULTS.get(SCALING_DRIVER, {}).get('powerGovernor')
@@ -151,7 +230,13 @@ def persist_tdp(tdp, sppt_offset, fppt_offset, game_id):
 
   try:
     with plugin_timeout.time_limit(3):
-      set_values_for_game_id(game_id)
+      tdp_profile = get_tdp_profile(game_id)
+      set_values_for_tdp_profile(
+        tdp_profile,
+        profile_id=game_id,
+        retry_auto_tdp=True,
+        apply_domains={"tdp"},
+      )
   except Exception as e:
     decky_plugin.logger.error(f'{__name__} timeout {e}')
 
