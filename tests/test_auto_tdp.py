@@ -202,7 +202,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(one_tenth._quantize(16.44), 16.4)
     self.assertEqual(one_tenth._quantize(16.46), 16.5)
 
-  def test_controller_reduces_by_multiple_100mw_steps_when_fps_is_above_target(self):
+  def test_controller_retains_fractional_adjustments_between_hardware_steps(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
     controller.first_sample = False
     controller.previous_fps = 65
@@ -210,8 +210,10 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     result = controller.update(65)
 
-    self.assertAlmostEqual(result, 23.3)
-    self.assertAlmostEqual((25.0 - result) / 0.1, 17)
+    expected = 25.0 + ((60.0 - 65.0) * 25.0 / 65.0 * 0.9)
+    self.assertAlmostEqual(result, expected)
+    self.assertAlmostEqual(controller._quantize(result), 23.3)
+    self.assertNotEqual(result, controller._quantize(result))
 
   def test_derivative_damper_contributes_to_full_downward_correction(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 60, 0.1)
@@ -221,7 +223,12 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     result = controller.update(65)
 
-    self.assertAlmostEqual(result, 21.0)
+    self.assertAlmostEqual(
+      result,
+      25.0
+      + (-5.0 * 25.0 / 65.0 * 0.9)
+      + (25.0 / 65.0 * -0.1 * (-(65.0 - 5.0) / 1.01)),
+    )
 
   def test_unchanged_setpoint_uses_mangoapp_sampling_cadence(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -235,7 +242,24 @@ class AutoTdpControllerTests(unittest.TestCase):
       service.control_interval_seconds,
       auto_tdp.FAST_CONTROL_INTERVAL_SECONDS,
     )
+    self.assertEqual(auto_tdp.MANGOAPP_LOG_INTERVAL_MS, 115)
+    self.assertEqual(auto_tdp.TELEMETRY_POLL_SECONDS, 0.115)
     service._apply_spl_locked.assert_called_once_with(20.0)
+
+  def test_small_internal_change_uses_handheld_companion_write_cadence(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.controller = Mock(spl=20.0, update=Mock(return_value=20.01))
+    service.spl_increment = 0.1
+    service.pending_samples = [auto_tdp.MangoHudSample(60)]
+    service._apply_spl_locked = Mock()
+
+    service._process_samples_locked(auto_tdp.CONTROL_INTERVAL_SECONDS)
+
+    self.assertEqual(
+      service.control_interval_seconds,
+      auto_tdp.CONTROL_INTERVAL_SECONDS,
+    )
+    service._apply_spl_locked.assert_called_once_with(20.01)
 
   def test_changed_setpoint_uses_handheld_companion_write_cadence(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -262,7 +286,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertGreater(result - 20.0, 1.0)
     self.assertEqual(result, 25.0)
 
-  def test_five_fps_minimum_does_not_hide_sub_five_fps_miss(self):
+  def test_five_fps_minimum_clamps_sub_five_fps_telemetry(self):
     controller = auto_tdp.HandheldCompanionStyleController(5, 25, 5, 0.1)
     controller.first_sample = False
     controller.previous_fps = 5
@@ -270,7 +294,8 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     result = controller.update(2)
 
-    self.assertEqual(result, 25.0)
+    self.assertEqual(controller.previous_fps, 5.0)
+    self.assertEqual(result, 20.0)
 
   def test_controller_rejects_target_below_five_fps(self):
     with self.assertRaises(ValueError):
@@ -308,7 +333,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.failure_count, 1)
     self.assertIsNone(service.last_applied_spl)
 
-  def test_controller_tracks_firmware_spl_readback(self):
+  def test_hardware_readback_does_not_overwrite_internal_controller_setpoint(self):
     service = auto_tdp.AutoTdpControllerService()
     service.sppt_offset = 2
     service.fppt_offset = 4
@@ -321,7 +346,7 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     self.assertIs(result, True)
     self.assertEqual(service.last_applied_spl, 15.0)
-    self.assertEqual(service.controller.spl, 15.0)
+    self.assertEqual(service.controller.spl, 20.0)
 
   def test_ryzenadj_backend_writes_milliwatts(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -368,6 +393,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertIsNone(result)
     self.assertEqual(service.write_backend, "lenovo_wmi")
     self.assertEqual(service.spl_increment, 1.0)
+    self.assertEqual(service.controller.spl, 16.4)
     self.assertEqual(service.pending_spl, 16.0)
 
   def test_restore_writes_wmi_if_ryzenadj_fails(self):
