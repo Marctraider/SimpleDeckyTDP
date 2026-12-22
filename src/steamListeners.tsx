@@ -4,13 +4,11 @@ import {
   TEMP_MAX_TDP_DEBOUNCE_MS,
   RESUME_INITIAL_DELAY_MS,
   RESUME_TDP_RESTORE_DELAY_MS,
-  RESUME_TDP_RESTORE_MAX_DELAY_MS,
   AC_POWER_DEBOUNCE_MS,
   AC_POWER_POLL_INTERVAL_MS,
 } from "./utils/constants";
 import { store } from "./redux-modules/store";
 import {
-  getAdvancedOptionsInfoSelector,
   setAcPower,
   setCurrentGameInfo,
 } from "./redux-modules/settingsSlice";
@@ -98,36 +96,16 @@ const onResume = async () => {
     logInfo({ info: `backend onResume error: ${e}` });
   }
 
+  // Reapply the active profile after Steam and device controls have resumed.
   setTimeout(() => {
-    const state = store.getState();
-
-    const { advancedState } = getAdvancedOptionsInfoSelector(state);
-
-    if (advancedState[AdvancedOptionsEnum.MAX_TDP_ON_RESUME]) {
-      clearPollingInterval();
-      setMaxTdp();
-    } else {
-      store.dispatch(resumeAction());
-    }
+    store.dispatch(resumeAction());
   }, RESUME_INITIAL_DELAY_MS);
 
-  const state = store.getState();
-
-  const { advancedState } = getAdvancedOptionsInfoSelector(state);
-
-  let resumeDelay = RESUME_TDP_RESTORE_DELAY_MS;
-
-  if (advancedState[AdvancedOptionsEnum.MAX_TDP_ON_RESUME]) {
-    resumeDelay = RESUME_TDP_RESTORE_MAX_DELAY_MS;
-  }
-
-  // sets TDP, etc, to default expected values
+  // A second profile application catches firmware values that settle later
+  // during resume. No temporary global-maximum TDP override is used.
   setTimeout(() => {
-    if (advancedState[AdvancedOptionsEnum.MAX_TDP_ON_RESUME]) {
-      setPolling();
-    }
     store.dispatch(resumeAction());
-  }, resumeDelay);
+  }, RESUME_TDP_RESTORE_DELAY_MS);
 };
 
 export const resumeFromSuspendEventListener = () => {
