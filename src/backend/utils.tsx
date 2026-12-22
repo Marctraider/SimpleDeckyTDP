@@ -174,17 +174,29 @@ export const saveTdpProfiles = ({
   tdpProfiles,
   currentGameId,
   advanced,
+  applyDomains,
 }: {
   tdpProfiles: Record<string, unknown>;
   currentGameId: string;
   advanced: Record<string, unknown>;
+  applyDomains?: string[];
 }) => {
   if (IS_DESKTOP) {
     return call(ServerAPIMethods.SAVE_TDP, {
       tdpProfiles,
       currentGameId,
       advanced,
+      applyDomains,
     });
+  }
+  if (applyDomains) {
+    return call(
+      ServerAPIMethods.SAVE_TDP,
+      tdpProfiles,
+      currentGameId,
+      advanced,
+      applyDomains,
+    );
   }
   return call(ServerAPIMethods.SAVE_TDP, tdpProfiles, currentGameId, advanced);
 };
