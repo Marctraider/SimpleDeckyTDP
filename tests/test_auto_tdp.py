@@ -227,7 +227,7 @@ class AutoTdpControllerTests(unittest.TestCase):
       result,
       25.0
       + (-5.0 * 25.0 / 65.0 * 0.9)
-      + (25.0 / 65.0 * -0.1 * (-(65.0 - 5.0) / 1.01)),
+      + (25.0 / 65.0 * -0.1 * ((65.0 - 5.0) / 1.01)),
     )
 
   def test_unchanged_setpoint_uses_mangoapp_sampling_cadence(self):
@@ -296,6 +296,10 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     self.assertEqual(controller.previous_fps, 5.0)
     self.assertEqual(result, 20.0)
+
+    # Even zero/negative inputs are clamped to HC's 5 FPS calculation floor.
+    controller.update(0)
+    self.assertEqual(controller.previous_fps, 5.0)
 
   def test_controller_rejects_target_below_five_fps(self):
     with self.assertRaises(ValueError):
