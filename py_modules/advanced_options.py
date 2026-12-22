@@ -167,7 +167,7 @@ def get_default_options():
     'name': t('ADVANCED_ENABLE_BACKGROUND_POLLING', 'Enable Background Polling'),
     'type': AdvancedOptionsType.BOOLEAN.value,
     'defaultValue': True,
-    'description': t('ADVANCED_ENABLE_BACKGROUND_POLLING_DESC', 'Polling will set TDP/GPU/etc every few seconds'),
+    'description': t('ADVANCED_ENABLE_BACKGROUND_POLLING_DESC', 'Reapply the active profile TDP every few seconds. Auto TDP retains control when enabled.'),
     'currentValue': get_value(DefaultSettings.ENABLE_BACKGROUND_POLLING, True),
     'statePath': DefaultSettings.ENABLE_BACKGROUND_POLLING.value
   }
