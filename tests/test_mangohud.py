@@ -154,12 +154,12 @@ class MangoHudProfileTests(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
       original = (
-        "vsync=0\\n"
-        "fps_limit=72\\n"
-        "fps_limit_method=early\\n"
-        "no_display\\n"
-        "# fps_limit=55\\n"
-        "toggle_hud=Shift_R\\n"
+        "vsync=0\n"
+        "fps_limit=72\n"
+        "fps_limit_method=early\n"
+        "no_display\n"
+        "# fps_limit=55\n"
+        "toggle_hud=Shift_R\n"
       )
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(original)
@@ -191,7 +191,7 @@ class MangoHudProfileTests(unittest.TestCase):
   def test_atomic_replace_keeps_old_config_until_complete_file_is_ready(self):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
-      original = "vsync=0\\n"
+      original = "vsync=0\n"
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(original)
 
@@ -203,8 +203,8 @@ class MangoHudProfileTests(unittest.TestCase):
           self.assertEqual(stream.read(), original)
         with open(source, "r", encoding="utf-8") as stream:
           staged = stream.read()
-        self.assertIn("fps_limit=0\\n", staged)
-        self.assertIn("fps_limit_method=late\\n", staged)
+        self.assertIn("fps_limit=0\n", staged)
+        self.assertIn("fps_limit_method=late\n", staged)
         replace_calls.append((source, destination))
         real_replace(source, destination)
 
@@ -216,14 +216,14 @@ class MangoHudProfileTests(unittest.TestCase):
       self.assertEqual(len(replace_calls), 1)
       with open(config_path, "r", encoding="utf-8") as stream:
         updated = stream.read()
-      self.assertIn("fps_limit=0\\n", updated)
-      self.assertIn("no_display\\n", updated)
+      self.assertIn("fps_limit=0\n", updated)
+      self.assertIn("no_display\n", updated)
 
   def test_atomic_write_preserves_existing_file_permissions(self):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
       with open(config_path, "w", encoding="utf-8") as stream:
-        stream.write("vsync=0\\n")
+        stream.write("vsync=0\n")
       os.chmod(config_path, 0o640)
 
       with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
@@ -238,7 +238,7 @@ class MangoHudProfileTests(unittest.TestCase):
       target_path = os.path.join(directory, "custom.conf")
       config_path = os.path.join(directory, "MangoHud.conf")
       with open(target_path, "w", encoding="utf-8") as stream:
-        stream.write("vsync=0\\n")
+        stream.write("vsync=0\n")
       os.symlink(target_path, config_path)
 
       with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
@@ -249,7 +249,7 @@ class MangoHudProfileTests(unittest.TestCase):
       self.assertTrue(os.path.islink(config_path))
       with open(target_path, "r", encoding="utf-8") as stream:
         content = stream.read()
-      self.assertIn("fps_limit=0\\n", content)
+      self.assertIn("fps_limit=0\n", content)
 
 
 if __name__ == "__main__":
