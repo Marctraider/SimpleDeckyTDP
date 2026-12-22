@@ -34,7 +34,12 @@ export const commonMiddleware =
 
     const activeGameId = activeGameIdSelector(state);
 
-    const activePowerProfileId = state.settings.isAcPower ? "ac" : "dc";
+    const activePowerProfileId =
+      typeof state.settings.isAcPower === "boolean"
+        ? state.settings.isAcPower
+          ? "ac"
+          : "dc"
+        : null;
 
     if (action.type === updateSchedExtProfile.type) {
       const persistProfiles = Promise.resolve(
@@ -48,7 +53,7 @@ export const commonMiddleware =
         action.payload as { powerProfileId: "ac" | "dc" }
       ).powerProfileId;
 
-      if (requestedProfileId === activePowerProfileId) {
+      if (activePowerProfileId && requestedProfileId === activePowerProfileId) {
         void persistProfiles
           .then(() =>
             applySchedExtProfile({ powerProfileId: activePowerProfileId }),
@@ -67,9 +72,8 @@ export const commonMiddleware =
     // source changes. Game-specific profiles all share these global AC/DC
     // scheduler choices, so ordinary game switches do not restart sched-ext.
     if (
-      action.type === setAcPower.type ||
-      (action.type === updateInitialLoad.type &&
-        typeof state.settings.isAcPower === "boolean")
+      (action.type === setAcPower.type && activePowerProfileId !== null) ||
+      (action.type === updateInitialLoad.type && activePowerProfileId !== null)
     ) {
       void applySchedExtProfile({
         powerProfileId: activePowerProfileId,
