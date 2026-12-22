@@ -11,7 +11,7 @@ import {
 import { DeckyRow } from "./DeckyFrontendLib";
 import t from "../../i18n/i18n";
 
-const EPP_POLL_INTERVAL_MS = 2000;
+const EPP_POLL_INTERVAL_MS = 5000;
 const EPP_CHANGE_RETRY_INTERVAL_MS = 200;
 
 const formatTitleCase = (value: string) =>
