@@ -107,6 +107,32 @@ def get_available_governor_options():
 
   return []
 
+def get_current_power_governor():
+  governor_paths = cpu_utils.get_power_governor_paths()
+  if not governor_paths:
+    return None
+
+  values = []
+  for path in governor_paths:
+    try:
+      with open(path, 'r') as file:
+        value = file.read().strip()
+      if not value:
+        return None
+      values.append(value)
+    except Exception:
+      # Do not report a partial CPU-wide value.
+      return None
+
+  if not values:
+    return None
+
+  if len(set(values)) > 1:
+    return 'mixed'
+
+  return values[0]
+
+
 def get_current_epp():
   epp_paths = cpu_utils.get_epp_paths()
   if not epp_paths:
