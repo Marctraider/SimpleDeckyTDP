@@ -9,6 +9,9 @@ import {
   MIN_TDP_RANGE,
   STEAM_DECK_MAX_GPU_FREQ_MHZ,
   PowerControlsType,
+  DEFAULT_SCHED_EXT_PROFILES,
+  SchedExtPowerProfileId,
+  SchedExtProfiles,
 } from "../utils/constants";
 import { RootState } from "./store";
 import {
@@ -98,6 +101,7 @@ export interface SettingsState extends TdpRangeState, PollState, GpuState {
   cpuVendor?: string;
   isAcPower?: boolean;
   systemLanguage?: string;
+  schedExtProfiles: SchedExtProfiles;
 }
 
 export type InitialStateType = Partial<SettingsState>;
@@ -134,6 +138,10 @@ const initialState: SettingsState = {
   },
   pollRate: DEFAULT_POLL_RATE, // milliseconds
   pluginVersionNum: "",
+  schedExtProfiles: {
+    dc: { ...DEFAULT_SCHED_EXT_PROFILES.dc },
+    ac: { ...DEFAULT_SCHED_EXT_PROFILES.ac },
+  },
 };
 
 export const settingsSlice = createSlice({
@@ -252,6 +260,9 @@ export const settingsSlice = createSlice({
       if (action.payload.tdpProfiles) {
         merge(state.tdpProfiles, action.payload.tdpProfiles);
       }
+      if (action.payload.schedExtProfiles) {
+        merge(state.schedExtProfiles, action.payload.schedExtProfiles);
+      }
       if (pluginVersionNum) {
         state.pluginVersionNum = pluginVersionNum;
       }
@@ -285,6 +296,17 @@ export const settingsSlice = createSlice({
     },
     updatePollRate: (state, action: PayloadAction<number>) => {
       state.pollRate = action.payload;
+    },
+    updateSchedExtProfile: (
+      state,
+      action: PayloadAction<{
+        powerProfileId: SchedExtPowerProfileId;
+        scheduler: string;
+        mode: number;
+      }>,
+    ) => {
+      const { powerProfileId, scheduler, mode } = action.payload;
+      state.schedExtProfiles[powerProfileId] = { scheduler, mode };
     },
     setCpuBoost: (state, action: PayloadAction<boolean>) => {
       const cpuBoost = action.payload;
@@ -609,6 +631,9 @@ export const supportsCustomAcPowerSelector = (state: RootState) =>
 export const supportsAutoTdpSelector = (state: RootState) =>
   Boolean(state.settings.supportsAutoTdp);
 
+export const schedExtProfilesSelector = (state: RootState) =>
+  state.settings.schedExtProfiles;
+
 function handleAdvancedOptionsEdgeCases(
   state: SettingsState,
   statePath: string,
@@ -707,6 +732,7 @@ export const {
   updateInitialLoad,
   updateTdpProfiles,
   updatePollRate,
+  updateSchedExtProfile,
   setCurrentGameInfo,
   setEnableTdpProfiles,
   setCpuBoost,
