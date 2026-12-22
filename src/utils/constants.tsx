@@ -135,3 +135,38 @@ export const DEFAULT_POWER_CONTROLS: PowerControlsType = {
     powerGovernor: PowerGovernorOptions.POWER_SAVE,
   },
 };
+
+
+export type SchedExtPowerProfileId = "dc" | "ac";
+
+export type SchedExtProfile = {
+  // "system" restores the default scheduler configured by scx_loader.
+  scheduler: string;
+  // scx_loader mode: 0 Auto, 1 Gaming, 2 Powersave, 3 Lowlatency, 4 Server.
+  mode: number;
+};
+
+export type SchedExtProfiles = Record<SchedExtPowerProfileId, SchedExtProfile>;
+
+export const DEFAULT_SCHED_EXT_PROFILES: SchedExtProfiles = {
+  dc: { scheduler: "system", mode: 0 },
+  ac: { scheduler: "system", mode: 0 },
+};
+
+export type SchedExtInfo = {
+  available: boolean;
+  error: string | null;
+  supportedSchedulers: string[];
+  schedulerModes: Record<string, number[]>;
+  currentScheduler: string;
+  currentMode: number;
+  currentModeLabel: string;
+  defaultScheduler: string;
+  defaultMode: number;
+  defaultModeLabel: string;
+  kernelState: string;
+  kernelScheduler: string | null;
+  kernelEnabled: boolean;
+  kernelMatchesLoader: boolean;
+  lastApplyError: string | null;
+};
