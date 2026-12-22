@@ -28,6 +28,7 @@ class Plugin:
   async def get_power_control_info(self):
     response = {
       'powerControlsEnabled': False,
+      'supportsEpp': False,
       "eppOptions": [],
       "powerGovernorOptions": [],
       "scalingDriver": '',
@@ -37,18 +38,20 @@ class Plugin:
     try:
       with plugin_timeout.time_limit(5):
         pstate_status = cpu_utils.get_pstate_status()
-        response['pstateStatus'] = pstate_status
         if pstate_status == 'passive' and device_utils.is_intel():
           cpu_utils.set_pstate_active()
-          response['pstateStatus'] = 'active'
+          pstate_status = cpu_utils.get_pstate_status()
+        response['pstateStatus'] = (
+          pstate_status if isinstance(pstate_status, str) else None
+        )
 
         response['deviceName'] = device_utils.get_device_name()
         response['scalingDriver'] = cpu_utils.get_scaling_driver()
         response['supportsCpuBoost'] = cpu_utils.supports_cpu_boost()
         response['powerControlsEnabled'] = power_utils.power_controls_enabled()
-        if response['powerControlsEnabled']:
-          response['eppOptions'] = power_utils.get_available_epp_options()
-          response['powerGovernorOptions'] = power_utils.get_available_governor_options()
+        response['eppOptions'] = power_utils.get_available_epp_options()
+        response['powerGovernorOptions'] = power_utils.get_available_governor_options()
+        response['supportsEpp'] = bool(response['eppOptions'])
     except Exception as e:
       decky_plugin.logger.error(f'{__name__} get_power_control_info {e}')
     return response
@@ -59,6 +62,14 @@ class Plugin:
         return power_utils.get_current_epp()
     except Exception as e:
       decky_plugin.logger.error(f'{__name__} get_current_epp {e}')
+      return None
+
+  async def get_current_power_governor(self):
+    try:
+      with plugin_timeout.time_limit(2):
+        return power_utils.get_current_power_governor()
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} get_current_power_governor {e}')
       return None
 
   async def get_settings(self):
