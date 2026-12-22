@@ -279,5 +279,81 @@ class MangoHudProfileTests(unittest.TestCase):
       self.assertIn("fps_limit=0\n", content)
 
 
+class MangoHudResetTests(unittest.TestCase):
+  def test_reset_removes_plugin_config_but_preserves_user_directives_and_logs(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      mangoapp_path = os.path.join(directory, "mangohud.123")
+      log_dir = os.path.join(directory, "auto-tdp-logs")
+      os.makedirs(log_dir)
+      with open(os.path.join(log_dir, "session.csv"), "w", encoding="utf-8") as stream:
+        stream.write("fps\\n60\\n")
+
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write(
+          "vsync=0\\n"
+          f"{mangohud.MANAGED_HEADER}\\n"
+          "no_display\\n"
+          "fps_limit=45\\n"
+          "fps_limit_method=early\\n"
+        )
+
+      with open(mangoapp_path, "w", encoding="utf-8") as stream:
+        stream.write(
+          "vsync=0\\n"
+          f"{mangohud.MANGOAPP_LOG_BEGIN}\\n"
+          "output_folder=/tmp/auto-tdp-logs\\n"
+          "autostart_log=1\\n"
+          "log_interval=115\\n"
+          f"{mangohud.MANGOAPP_LOG_END}\\n"
+        )
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "get_log_directory", return_value=log_dir
+      ), patch.object(
+        mangohud, "find_mangoapp_config", return_value=(None, None)
+      ), patch.object(
+        mangohud.glob, "glob", return_value=[mangoapp_path]
+      ), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ):
+        result = mangohud.reset_plugin_configuration()
+
+      self.assertTrue(result)
+      with open(config_path, "r", encoding="utf-8") as stream:
+        user_config = stream.read()
+      self.assertEqual(user_config, "vsync=0\\n")
+      with open(mangoapp_path, "r", encoding="utf-8") as stream:
+        game_config = stream.read()
+      self.assertIn("vsync=0", game_config)
+      self.assertNotIn(mangohud.MANGOAPP_LOG_BEGIN, game_config)
+      self.assertNotIn("autostart_log=1", game_config)
+      self.assertFalse(os.path.exists(log_dir))
+
+  def test_reset_deletes_mangohud_conf_when_it_contains_only_plugin_settings(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      log_dir = os.path.join(directory, "auto-tdp-logs")
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write(
+          f"{mangohud.MANAGED_HEADER}\\n"
+          "no_display\\n"
+          "fps_limit=0\\n"
+          "fps_limit_method=late\\n"
+        )
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "get_log_directory", return_value=log_dir
+      ), patch.object(
+        mangohud, "find_mangoapp_config", return_value=(None, None)
+      ), patch.object(
+        mangohud.glob, "glob", return_value=[]
+      ):
+        result = mangohud.reset_plugin_configuration()
+
+      self.assertTrue(result)
+      self.assertFalse(os.path.exists(config_path))
+
+
 if __name__ == "__main__":
   unittest.main()
