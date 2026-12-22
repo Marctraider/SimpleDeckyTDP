@@ -238,9 +238,9 @@ class Plugin:
 
   async def set_max_tdp(self):
     if auto_tdp.owns_tdp():
-      # Preserve existing temporary max-TDP behaviors (resume and game changes).
+      # Preserve the temporary max-TDP behavior for game profile changes.
       # The frontend will reapply the active profile after its configured delay.
-      decky_plugin.logger.info("Pausing Auto TDP for a temporary global max TDP override")
+      decky_plugin.logger.info("Pausing Auto TDP for a temporary game-profile max TDP override")
       auto_tdp.deactivate_for_manual_write()
     settings = get_saved_settings()
     max_tdp = settings.get('maxTdp')
