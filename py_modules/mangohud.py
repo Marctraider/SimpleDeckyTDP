@@ -488,9 +488,9 @@ def reset_plugin_configuration():
           and not _is_active_option(line, "fps_limit_method")
         )
       ]
-      updated = "\\n".join(preserved).rstrip()
-      if existing.endswith("\\n") and updated:
-        updated += "\\n"
+      updated = "\n".join(preserved).rstrip()
+      if existing.endswith("\n") and updated:
+        updated += "\n"
 
       if updated != existing:
         if not updated.strip():
