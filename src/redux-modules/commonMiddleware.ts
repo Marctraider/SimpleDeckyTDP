@@ -67,8 +67,9 @@ export const commonMiddleware =
     // source changes. Game-specific profiles all share these global AC/DC
     // scheduler choices, so ordinary game switches do not restart sched-ext.
     if (
-      action.type === updateInitialLoad.type ||
-      action.type === setAcPower.type
+      action.type === setAcPower.type ||
+      (action.type === updateInitialLoad.type &&
+        typeof state.settings.isAcPower === "boolean")
     ) {
       void applySchedExtProfile({
         powerProfileId: activePowerProfileId,
