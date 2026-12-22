@@ -43,12 +43,6 @@ const OtaUpdates = () => {
     fn();
   }, []);
 
-  let buttonText = `${t("SYSTEM_INFO_UPDATE_TO", "Update to")} ${latestVersionNum}`;
-
-  if (isUpdated) {
-    buttonText = t("SYSTEM_INFO_REINSTALL", "Reinstall Plugin");
-  }
-
   return (
     <DeckySection title={t("SYSTEM_INFO_TITLE", "System Info")}>
       <ArrowToggleButton cacheKey="SystemInfoSectionCacheKey">
@@ -130,22 +124,17 @@ const OtaUpdates = () => {
               : t("SYSTEM_INFO_DELETE_SETTINGS", "Delete settings")}
           </DeckyButton>
         </DeckyRow>
-        {Boolean(latestVersionNum) && (
+        {Boolean(latestVersionNum) && !isUpdated && (
           <>
             <DeckyRow>
               <DeckyField
                 label={t("SYSTEM_INFO_INFO", "Info")}
                 bottomSeparator="none"
               >
-                {isUpdated
-                  ? t(
-                      "SYSTEM_INFO_REINSTALL_TIME",
-                      "Reinstall can take up to 1 minute",
-                    )
-                  : t(
-                      "SYSTEM_INFO_UPDATE_TIME",
-                      "Update can take up to 1 minute",
-                    )}
+                {t(
+                  "SYSTEM_INFO_UPDATE_TIME",
+                  "Update can take up to 1 minute",
+                )}
               </DeckyField>
             </DeckyRow>
             <DeckyRow>
@@ -165,7 +154,7 @@ const OtaUpdates = () => {
               >
                 {updateInProgress
                   ? t("SYSTEM_INFO_UPDATING", "Updating...")
-                  : buttonText}
+                  : `${t("SYSTEM_INFO_UPDATE_TO", "Update to")} ${latestVersionNum}`}
               </DeckyButton>
             </DeckyRow>
           </>
