@@ -9,6 +9,9 @@ import {
   updateMaxTdp,
   updateMinTdp,
   updatePowerGovernor,
+  updateSchedExtProfile,
+  updateInitialLoad,
+  setAcPower,
 } from "./settingsSlice";
 import {
   setSetting,
@@ -16,6 +19,7 @@ import {
   persistCpuBoost,
   setEpp,
   setPowerGovernor,
+  applySchedExtProfile,
 } from "../backend/utils";
 import { PayloadAction } from "@reduxjs/toolkit";
 
@@ -29,6 +33,49 @@ export const commonMiddleware =
     const state = store.getState();
 
     const activeGameId = activeGameIdSelector(state);
+
+    const activePowerProfileId = state.settings.isAcPower ? "ac" : "dc";
+
+    if (action.type === updateSchedExtProfile.type) {
+      const persistProfiles = Promise.resolve(
+        setSetting({
+          name: "schedExtProfiles",
+          value: state.settings.schedExtProfiles,
+        }),
+      );
+
+      const requestedProfileId = (
+        action.payload as { powerProfileId: "ac" | "dc" }
+      ).powerProfileId;
+
+      if (requestedProfileId === activePowerProfileId) {
+        void persistProfiles
+          .then(() =>
+            applySchedExtProfile({ powerProfileId: activePowerProfileId }),
+          )
+          .catch((error) =>
+            console.error("Failed to persist/apply sched-ext profile", error),
+          );
+      } else {
+        void persistProfiles.catch((error) =>
+          console.error("Failed to persist sched-ext profiles", error),
+        );
+      }
+    }
+
+    // Re-apply once settings are loaded, then only when the physical power
+    // source changes. Game-specific profiles all share these global AC/DC
+    // scheduler choices, so ordinary game switches do not restart sched-ext.
+    if (
+      action.type === updateInitialLoad.type ||
+      action.type === setAcPower.type
+    ) {
+      void applySchedExtProfile({
+        powerProfileId: activePowerProfileId,
+      }).catch((error) =>
+        console.error("Failed to apply active sched-ext profile", error),
+      );
+    }
 
     if (action.type === setEnableTdpProfiles.type) {
       setSetting({
