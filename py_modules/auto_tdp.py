@@ -24,13 +24,13 @@ from plugin_settings import get_saved_settings
 
 
 CONTROL_INTERVAL_SECONDS = 1.01
-TELEMETRY_POLL_SECONDS = 0.25
+MANGOAPP_LOG_INTERVAL_MS = 115
+FAST_CONTROL_INTERVAL_SECONDS = MANGOAPP_LOG_INTERVAL_MS / 1000.0
+TELEMETRY_POLL_SECONDS = FAST_CONTROL_INTERVAL_SECONDS
 TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
 TELEMETRY_RECOVERY_RETRY_SECONDS = 5.0
 MANGOAPP_CONFIG_REFRESH_SECONDS = 1.0
-MANGOAPP_LOG_INTERVAL_MS = 250
-FAST_CONTROL_INTERVAL_SECONDS = MANGOAPP_LOG_INTERVAL_MS / 1000.0
 MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
 HISTORY_SIZE = 6
 RYZENADJ_TDP_INCREMENT_W = 0.1
@@ -188,9 +188,8 @@ class HandheldCompanionStyleController:
     if not math.isfinite(actual_fps) or actual_fps <= 0:
       return self.spl
 
-    # The input has already been checked as finite and positive. Do not clamp
-    # low readings to 5 FPS: at a 5 FPS target that would hide a real miss.
-    actual_fps = min(500.0, actual_fps)
+    # Match Handheld Companion's guard against extreme telemetry values.
+    actual_fps = min(500.0, max(5.0, actual_fps))
     dipper = self._dipper(actual_fps)
     error = self.target_fps - actual_fps - dipper
     lower_limit = -100.0 if actual_fps >= 2.5 * self.target_fps else -5.0
@@ -206,9 +205,8 @@ class HandheldCompanionStyleController:
       damper = self.spl / actual_fps * -0.1 * derivative
       self.previous_fps = actual_fps
 
-    # Keep HC's full proportional + derivative correction. The backend
-    # quantizer below preserves 100 mW RyzenAdj resolution without limiting
-    # each FPS update to a single 100 mW downward step.
+    # Keep HC's full proportional + derivative correction. Retain the precise
+    # controller value internally; only quantize when preparing a hardware write.
     total_adjustment = adjustment + damper
 
     if not self.first_sample:
@@ -216,7 +214,7 @@ class HandheldCompanionStyleController:
     else:
       self.first_sample = False
 
-    self.spl = self._quantize(self.spl)
+    self.spl = min(self.maximum_spl, max(self.minimum_spl, self.spl))
     return self.spl
 
 
@@ -528,16 +526,15 @@ class AutoTdpControllerService:
         # Anchor the controller to the SPL it actually applied.
         self.maximum_spl = min(self.maximum_spl, actual_spl)
         self.controller.maximum_spl = self.maximum_spl
-        self.controller.spl = self.controller._quantize(actual_spl)
+        self.controller.spl = actual_spl
 
         if self.write_backend == "ryzenadj_mw":
           # Do not let a stale WMI/SMU update race the first high-resolution
           # write. The worker will apply this max setpoint after 1.01 seconds.
           self.last_applied_spl = None
-          self.pending_spl = self.controller.spl
+          self.pending_spl = self.controller._quantize(self.controller.spl)
         else:
           self.last_applied_spl = actual_spl
-          self.controller.spl = self.controller._quantize(actual_spl)
 
         self.enabled = True
         self.owns_profile = True
@@ -604,8 +601,7 @@ class AutoTdpControllerService:
           self.write_backend = "lenovo_wmi"
           self.spl_increment = self.firmware_spl_increment
           self.controller.spl_increment = self.firmware_spl_increment
-          self.controller.spl = self.controller._quantize(spl)
-          self.pending_spl = self.controller.spl
+          self.pending_spl = self.controller._quantize(spl)
           self.last_applied_spl = None
           self.failure_count = 0
           decky_plugin.logger.warning(
@@ -615,8 +611,6 @@ class AutoTdpControllerService:
           return None
 
         self.last_applied_spl = round(limits_mw[0] / 1000.0, 3)
-        if self.controller is not None:
-          self.controller.spl = self.controller._quantize(self.last_applied_spl)
         self.failure_count = 0
         decky_plugin.logger.info(
           f"Auto TDP applied RyzenAdj SPL/SPPT/FPPT "
@@ -639,8 +633,6 @@ class AutoTdpControllerService:
       self.last_applied_spl = float(actual_spl)
       actual_sppt = readback.get("sppt")
       actual_fppt = readback.get("fppt")
-      if self.controller is not None:
-        self.controller.spl = self.controller._quantize(actual_spl)
       self.failure_count = 0
       decky_plugin.logger.info(
         f"Auto TDP applied WMI SPL/SPPT/FPPT "
@@ -847,9 +839,9 @@ class AutoTdpControllerService:
     actual_fps = fps_values[-1]
     previous_spl = self.controller.spl
     desired_spl = self.controller.update(actual_fps)
-    setpoint_changed = (
-      abs(desired_spl - previous_spl) >= self.spl_increment / 2.0
-    )
+    # HC switches back to its 1.01 s cadence whenever its precise internal
+    # AutoTDP value changes, even when hardware quantization hides that change.
+    setpoint_changed = desired_spl != previous_spl
     self.control_interval_seconds = (
       CONTROL_INTERVAL_SECONDS
       if setpoint_changed else FAST_CONTROL_INTERVAL_SECONDS
@@ -991,7 +983,10 @@ class AutoTdpControllerService:
       if self.last_applied_spl is not None
       else self.maximum_spl
     )
-    controller.spl = controller._quantize(restored_spl)
+    controller.spl = min(
+      controller.maximum_spl,
+      max(controller.minimum_spl, float(restored_spl)),
+    )
     self.controller = controller
     self.enabled = True
     self.telemetry_failure_reason = None
@@ -1045,7 +1040,7 @@ class AutoTdpControllerService:
         actual_spl = float(actual_spl)
         self.maximum_spl = min(self.maximum_spl, actual_spl)
         self.controller.maximum_spl = self.maximum_spl
-        self.controller.spl = self.controller._quantize(actual_spl)
+        self.controller.spl = actual_spl
         self.controller.first_sample = True
         self.controller.previous_fps = None
         self.controller.history = deque([0.0] * HISTORY_SIZE, maxlen=HISTORY_SIZE)
@@ -1057,7 +1052,7 @@ class AutoTdpControllerService:
         if self.write_backend == "ryzenadj_mw":
           # Resume's WMI write takes precedence over RyzenAdj; reapply the live
           # milliwatt setpoint only after the same EC-safe cooldown.
-          self.pending_spl = self.controller.spl
+          self.pending_spl = self.controller._quantize(self.controller.spl)
         self.failure_count = 0
       except Exception as error:
         decky_plugin.logger.error(f"Auto TDP could not restore limits after resume: {error}")
