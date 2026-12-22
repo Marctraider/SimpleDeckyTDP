@@ -84,7 +84,6 @@ const SchedExt = () => {
     };
 
     void refresh();
-    void refresh();
     const refreshAfterApplyId = window.setTimeout(() => {
       void refresh();
     }, 2500);
