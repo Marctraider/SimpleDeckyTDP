@@ -1,4 +1,5 @@
 import EppSlider from "../atoms/EppSlider";
+import EppMonitor from "../atoms/EppMonitor";
 import SystemInfo from "../atoms/SystemInfo";
 import { CpuFeatureToggles } from "../atoms/CpuFeatureToggles";
 import ErrorBoundary from "../ErrorBoundary";
@@ -21,9 +22,11 @@ const PowerControl = () => {
   const powerControlsEnabled = usePowerControlsEnabled();
   const fetchPowerControlInfo = useFetchPowerControlInfo();
 
+  // Scaling driver and P-State information are startup snapshots. Do not
+  // re-query them when the user toggles CPU controls.
   useEffect(() => {
     fetchPowerControlInfo();
-  }, [powerControlsEnabled]);
+  }, [fetchPowerControlInfo]);
 
   if (!powerControlInfo) {
     return null;
@@ -40,6 +43,9 @@ const PowerControl = () => {
               <EppSlider powerControlInfo={powerControlInfo} />
             </ErrorBoundary>
           </DeckyRow>
+          <ErrorBoundary title="Current EPP">
+            <EppMonitor powerControlInfo={powerControlInfo} />
+          </ErrorBoundary>
         </DeckySection>
       )}
     </>
