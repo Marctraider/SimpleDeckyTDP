@@ -19,7 +19,7 @@ import {
   DeckySection,
 } from "../atoms/DeckyFrontendLib";
 
-const STATUS_POLL_INTERVAL_MS = 1500;
+const STATUS_POLL_INTERVAL_MS = 10000;
 
 const MODE_LABELS: Record<number, string> = {
   0: "Auto",
@@ -43,6 +43,7 @@ const SchedExt = () => {
   const isAcPower = useSelector(acPowerSelector);
   const activeProfileId: SchedExtPowerProfileId | null =
     typeof isAcPower === "boolean" ? (isAcPower ? "ac" : "dc") : null;
+  const activeProfile = activeProfileId ? profiles[activeProfileId] : null;
   const [info, setInfo] = useState<SchedExtInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -83,15 +84,20 @@ const SchedExt = () => {
     };
 
     void refresh();
+    void refresh();
+    const refreshAfterApplyId = window.setTimeout(() => {
+      void refresh();
+    }, 2500);
     const intervalId = window.setInterval(() => {
       void refresh();
     }, STATUS_POLL_INTERVAL_MS);
 
     return () => {
       disposed = true;
+      window.clearTimeout(refreshAfterApplyId);
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [activeProfileId, activeProfile?.scheduler, activeProfile?.mode]);
 
   const setProfile = (
     powerProfileId: SchedExtPowerProfileId,
@@ -215,22 +221,20 @@ const SchedExt = () => {
                 });
               }}
             />
-            <DeckyDropdownItem
-              label="Select scheduler profile"
-              rgOptions={modeOptions}
-              selectedOption={selectedMode}
-              disabled={
-                !info?.available ||
-                profile.scheduler === "system" ||
-                schedulerModes.length <= 1
-              }
-              onChange={(option: { data: number }) => {
-                setProfile(id, {
-                  scheduler: profile.scheduler,
-                  mode: Number(option.data),
-                });
-              }}
-            />
+            {profile.scheduler !== "system" && modeOptions.length > 1 && (
+              <DeckyDropdownItem
+                label="Select scheduler profile"
+                rgOptions={modeOptions}
+                selectedOption={selectedMode}
+                disabled={!info?.available}
+                onChange={(option: { data: number }) => {
+                  setProfile(id, {
+                    scheduler: profile.scheduler,
+                    mode: Number(option.data),
+                  });
+                }}
+              />
+            )}
             <DeckyRow>
               <div
                 style={{
