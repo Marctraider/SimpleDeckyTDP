@@ -5,6 +5,7 @@
 import type { ComponentProps, CSSProperties, FC } from "react";
 import {
   ButtonItem,
+  DropdownItem,
   Field,
   PanelSection,
   PanelSectionRow,
@@ -22,6 +23,8 @@ export const DeckyRow = PanelSectionRow;
 export const DeckyToggle = ToggleField;
 
 export const DeckySlider = SliderField;
+
+export const DeckyDropdownItem = DropdownItem;
 
 // @decky/ui types omit `style`, but it is passed through to the underlying element
 export const DeckyButton = ButtonItem as FC<
