@@ -37,7 +37,10 @@ advanced_options = install_stub(
   "advanced_options",
   tdp_control_enabled=lambda: True,
 )
-cpu_utils = install_stub("cpu_utils", set_tdp=Mock(return_value=True))
+cpu_utils = install_stub(
+  "cpu_utils",
+  set_tdp=Mock(return_value={"spl": 20, "sppt": 23, "fppt": 26}),
+)
 device_utils = install_stub("device_utils", is_legion_go_2=lambda: True)
 mangohud = install_stub(
   "mangohud",
@@ -91,7 +94,9 @@ auto_tdp = importlib.import_module("auto_tdp")
 class AutoTdpControllerTests(unittest.TestCase):
   def setUp(self):
     cpu_utils.set_tdp.reset_mock()
-    cpu_utils.set_tdp.return_value = True
+    cpu_utils.set_tdp.return_value = {
+      "spl": 20, "sppt": 23, "fppt": 26
+    }
     ryzenadj.get_ryzenadj_path.reset_mock()
     ryzenadj.get_ryzenadj_path.return_value = None
     ryzenadj.set_tdp_limits_mw.reset_mock()
@@ -363,7 +368,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     service.sppt_offset = 2
     service.fppt_offset = 4
     service.controller = auto_tdp.HandheldCompanionStyleController(5, 20, 60)
-    lenovo.read_current_tdp_values.return_value = {
+    cpu_utils.set_tdp.return_value = {
       "spl": 15, "sppt": 17, "fppt": 19
     }
 
@@ -372,6 +377,7 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertIs(result, True)
     self.assertEqual(service.last_applied_spl, 15.0)
     self.assertEqual(service.controller.spl, 20.0)
+    lenovo.read_current_tdp_values.assert_not_called()
 
   def test_ryzenadj_backend_writes_milliwatts(self):
     service = auto_tdp.AutoTdpControllerService()
@@ -443,7 +449,9 @@ class AutoTdpControllerTests(unittest.TestCase):
 
     self.assertEqual(service.write_backend, "lenovo_wmi")
     service._wait_for_write_cooldown_locked.assert_called_once()
-    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    cpu_utils.set_tdp.assert_called_once_with(
+      20, 23, 26, return_readback=True
+    )
     self.assertEqual(service.last_applied_spl, 20.0)
 
   def test_cooldown_queues_latest_value_and_flushes_when_ready(self):
@@ -463,7 +471,9 @@ class AutoTdpControllerTests(unittest.TestCase):
     with patch.object(auto_tdp.time, "monotonic", return_value=101.02):
       service._flush_pending_write_locked()
 
-    cpu_utils.set_tdp.assert_called_once_with(15, 17, 19)
+    cpu_utils.set_tdp.assert_called_once_with(
+      15, 17, 19, return_readback=True
+    )
     self.assertIsNone(service.pending_spl)
     self.assertEqual(service.last_applied_spl, 20.0)
 
@@ -519,7 +529,9 @@ class AutoTdpControllerTests(unittest.TestCase):
     )
 
     self.assertTrue(configured)
-    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    cpu_utils.set_tdp.assert_called_once_with(
+      20, 23, 26, return_readback=True
+    )
     self.assertEqual(service.write_backend, "ryzenadj_mw")
     self.assertAlmostEqual(service.spl_increment, 0.1)
     self.assertAlmostEqual(service.controller.spl, 20.0)
@@ -547,7 +559,9 @@ class AutoTdpControllerTests(unittest.TestCase):
     )
 
     self.assertTrue(configured)
-    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    cpu_utils.set_tdp.assert_called_once_with(
+      20, 23, 26, return_readback=True
+    )
     self.assertEqual(service.write_backend, "lenovo_wmi")
     self.assertAlmostEqual(service.spl_increment, 2.0)
     self.assertEqual(service.last_applied_spl, 20.0)
@@ -589,7 +603,9 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertTrue(service.enabled)
     self.assertTrue(service.owns_profile)
     self.assertIsNone(service.telemetry_failure_reason)
-    cpu_utils.set_tdp.assert_called_once_with(20, 23, 26)
+    cpu_utils.set_tdp.assert_called_once_with(
+      20, 23, 26, return_readback=True
+    )
 
   def test_new_configuration_resets_logging_restart_guard(self):
     service = auto_tdp.AutoTdpControllerService()

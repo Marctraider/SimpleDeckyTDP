@@ -559,14 +559,13 @@ class AutoTdpControllerService:
           maximum_spl, sppt_offset, fppt_offset
         )
         self.last_write_at = time.monotonic()
-        result = cpu_utils.set_tdp(*wmi_limits)
+        readback = cpu_utils.set_tdp(*wmi_limits, return_readback=True)
         self.last_write_at = time.monotonic()
-        if result is not True:
+        if not isinstance(readback, dict):
           raise RuntimeError(
-            f"Could not apply the profile's WMI ceiling (result={result!r})"
+            f"Could not apply the profile's WMI ceiling (result={readback!r})"
           )
 
-        readback = lenovo.read_current_tdp_values()
         actual_spl = readback.get("spl")
         if actual_spl is None:
           raise RuntimeError("Lenovo WMI did not return the applied SPL")
@@ -677,12 +676,11 @@ class AutoTdpControllerService:
       limits = profile_power_limits(spl, self.sppt_offset, self.fppt_offset)
       # Legion Go 2's WMI path returns an explicit bool. None must never be
       # treated as success (for example, when TDP control was disabled).
-      result = cpu_utils.set_tdp(*limits)
-      if result is not True:
+      readback = cpu_utils.set_tdp(*limits, return_readback=True)
+      if not isinstance(readback, dict):
         raise RuntimeError(
-          f"Lenovo WMI did not confirm the requested limits (result={result!r})"
+          f"Lenovo WMI did not confirm the requested limits (result={readback!r})"
         )
-      readback = lenovo.read_current_tdp_values()
       actual_spl = readback.get("spl")
       if actual_spl is None:
         raise RuntimeError("Lenovo WMI did not return the applied SPL")
@@ -1095,12 +1093,11 @@ class AutoTdpControllerService:
       )
       self.last_write_at = time.monotonic()
       try:
-        result = cpu_utils.set_tdp(*limits)
-        if result is not True:
+        readback = cpu_utils.set_tdp(*limits, return_readback=True)
+        if not isinstance(readback, dict):
           raise RuntimeError(
-            f"Lenovo WMI did not confirm the resume ceiling (result={result!r})"
+            f"Lenovo WMI did not confirm the resume ceiling (result={readback!r})"
           )
-        readback = lenovo.read_current_tdp_values()
         actual_spl = readback.get("spl")
         if actual_spl is None:
           raise RuntimeError("Lenovo WMI did not return the resume SPL")

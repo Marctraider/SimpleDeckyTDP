@@ -35,24 +35,47 @@ def get_platform_profile_path():
 
   return PLATFORM_PROFILE_PATH
 
-def set_tdp(spl, sppt=None, fppt=None, max_retries=3):
+def _tdp_write_result(success, values, return_readback):
+  """Preserve the legacy bool result unless a caller requests verified values."""
+  if return_readback:
+    return values if success else None
+  return bool(success)
+
+
+def set_tdp(
+  spl,
+  sppt=None,
+  fppt=None,
+  max_retries=3,
+  return_readback=False,
+):
   """Apply SPL, SPPT and FPPT in Lenovo's Custom profile.
 
-  First try writing in place. Only if firmware read-back shows that one or
-  more values did not stick, force a profile transition and retry.
+  Current values are checked first. When Custom is already active and all
+  three firmware values match, no sysfs writes or profile transitions are
+  needed. Otherwise the existing write/read-back/retry path is preserved.
+
+  By default this returns the original bool result. Internal callers may
+  request the verified read-back dictionary with return_readback=True; a
+  failed write then returns None.
   """
   sppt = spl if sppt is None else sppt
   fppt = sppt if fppt is None else fppt
   targets = clamp_tdp_limits(spl, sppt, fppt)
   if targets is None:
     decky_plugin.logger.error(f"{__name__} Invalid Lenovo TDP limits: {spl}/{sppt}/{fppt}")
-    return False
+    return _tdp_write_result(False, None, return_readback)
 
   if not supports_wmi_tdp():
     decky_plugin.logger.error(f"{__name__} Lenovo WMI TDP paths not found")
-    return False
+    return _tdp_write_result(False, None, return_readback)
 
   target_spl, target_sppt, target_fppt = targets
+  expected = {
+    "spl": target_spl,
+    "sppt": target_sppt,
+    "fppt": target_fppt,
+  }
   decky_plugin.logger.info(
     f"{__name__} Applying Lenovo SPL/SPPT/FPPT {target_spl}/{target_sppt}/{target_fppt} W"
   )
@@ -64,25 +87,43 @@ def set_tdp(spl, sppt=None, fppt=None, max_retries=3):
   except Exception:
     current_profile = ""
 
+  # Read before any writes. Only skip the writes when the requested limits
+  # are already active inside Custom; matching values in another platform
+  # profile are not sufficient because the firmware may reapply its defaults.
+  current_values = read_current_tdp_values()
+  if current_profile == "custom" and all(
+    current_values.get(key) == value for key, value in expected.items()
+  ):
+    decky_plugin.logger.info(
+      f"{__name__} Lenovo Custom TDP limits already match; skipping WMI writes"
+    )
+    return _tdp_write_result(True, current_values, return_readback)
+
   for attempt in range(max_retries):
     if current_profile != "custom":
       if not set_platform_profile("custom"):
         if attempt < max_retries - 1:
           sleep(0.3 * (attempt + 1))
           continue
-        return False
+        return _tdp_write_result(False, None, return_readback)
       sleep(0.3)
 
-    if write_and_verify_tdp(target_spl, target_sppt, target_fppt):
-      return True
+    verified, values = write_and_verify_tdp(
+      target_spl, target_sppt, target_fppt
+    )
+    if verified:
+      return _tdp_write_result(True, values, return_readback)
 
     # Go 2 firmware can silently ignore in-place WMI writes while Custom is
-    # already selected. Try the normal write first; only then force a real
-    # transition away from Custom and back into it.
+    # already selected. Try the normal write first; only if read-back shows a
+    # mismatch, force a real transition away from Custom and back into it.
     if attempt < max_retries - 1 and bounce_back_to_custom():
       sleep(0.3)
-      if write_and_verify_tdp(target_spl, target_sppt, target_fppt):
-        return True
+      verified, values = write_and_verify_tdp(
+        target_spl, target_sppt, target_fppt
+      )
+      if verified:
+        return _tdp_write_result(True, values, return_readback)
 
     current_profile = "custom"
     if attempt < max_retries - 1:
@@ -97,7 +138,7 @@ def set_tdp(spl, sppt=None, fppt=None, max_retries=3):
     f"{__name__} Failed to apply Lenovo SPL/SPPT/FPPT "
     f"{target_spl}/{target_sppt}/{target_fppt} W"
   )
-  return False
+  return _tdp_write_result(False, None, return_readback)
 
 
 def clamp_tdp_limits(spl, sppt, fppt):
@@ -153,7 +194,7 @@ def write_and_verify_tdp(spl, sppt, fppt):
     decky_plugin.logger.warning(
       f"{__name__} Lenovo WMI read-back mismatch: got {values}, expected {expected}"
     )
-  return ok_spl and ok_sppt and ok_fppt and verified
+  return ok_spl and ok_sppt and ok_fppt and verified, values
 
 
 def read_current_tdp_values():

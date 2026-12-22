@@ -99,7 +99,12 @@ def clamp_tdp_to_saved_range(tdp: int, sppt_tdp: int = None, fppt_tdp: int = Non
   )
 
 
-def set_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
+def set_tdp(
+  tdp: int,
+  sppt_tdp: int = None,
+  fppt_tdp: int = None,
+  return_readback: bool = False,
+):
   if not advanced_options.tdp_control_enabled():
     return False
 
@@ -120,9 +125,16 @@ def set_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
 
     return execute_tdp_command(tdp, tdp_path)
   else:
-    return set_amd_tdp(tdp, sppt_tdp, fppt_tdp)
+    return set_amd_tdp(
+      tdp, sppt_tdp, fppt_tdp, return_readback=return_readback
+    )
 
-def set_amd_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
+def set_amd_tdp(
+  tdp: int,
+  sppt_tdp: int = None,
+  fppt_tdp: int = None,
+  return_readback: bool = False,
+):
   try:
     with plugin_timeout.time_limit(4):
       if device_utils.is_legion_go_2():
@@ -133,6 +145,7 @@ def set_amd_tdp(tdp: int, sppt_tdp: int = None, fppt_tdp: int = None):
           tdp,
           tdp if sppt_tdp is None else sppt_tdp,
           tdp if fppt_tdp is None else fppt_tdp,
+          return_readback=return_readback,
         )
       elif (
         device_utils.is_legion_go()
