@@ -24,6 +24,8 @@ from plugin_settings import get_saved_settings
 
 
 CONTROL_INTERVAL_SECONDS = 1.01
+# Match Handheld Companion's fast watchdog value. Its source comment says
+# "100ms", but the actual configured timer interval is 115 milliseconds.
 MANGOAPP_LOG_INTERVAL_MS = 115
 FAST_CONTROL_INTERVAL_SECONDS = MANGOAPP_LOG_INTERVAL_MS / 1000.0
 TELEMETRY_POLL_SECONDS = FAST_CONTROL_INTERVAL_SECONDS
