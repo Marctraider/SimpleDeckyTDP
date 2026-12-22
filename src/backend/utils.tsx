@@ -95,6 +95,7 @@ export enum ServerAPIMethods {
   SET_EPP = "set_epp",
   GET_POWER_CONTROL_INFO = "get_power_control_info",
   GET_CURRENT_EPP = "get_current_epp",
+  GET_CURRENT_POWER_GOVERNOR = "get_current_power_governor",
   GET_IS_STEAM_RUNNING = "is_steam_running",
   GET_SUPPORTS_CUSTOM_AC_POWER_MANAGEMENT = "supports_custom_ac_power_management",
   GET_CURRENT_AC_POWER_STATUS = "get_ac_power_status",
@@ -202,6 +203,10 @@ export const getPowerControlInfo = callable<[], PowerControlInfo>(
 
 export const getCurrentEpp = callable<[], string | null>(
   ServerAPIMethods.GET_CURRENT_EPP,
+);
+
+export const getCurrentPowerGovernor = callable<[], string | null>(
+  ServerAPIMethods.GET_CURRENT_POWER_GOVERNOR,
 );
 
 export const getSupportsCustomAcPower = callable(
