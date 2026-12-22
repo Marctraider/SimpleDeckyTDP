@@ -20,7 +20,6 @@ class DefaultSettings(Enum):
   ENABLE_POWER_CONTROL = 'enablePowercontrol'
   ENABLE_BACKGROUND_POLLING = 'enableBackgroundPolling'
   ENABLE_AUTOMATIC_CPU_MANAGEMENT = 'enableAutomaticEppManagement'
-  MAX_TDP_ON_RESUME = 'maxTdpOnResume'
   MAX_TDP_ON_GAME_PROFILE_CHANGE = 'maxTdpOnGameProfileChange'
   AC_POWER_PROFILES = 'acPowerProfiles'
   ENABLE_CHARGE_LIMIT = 'enableChargeLimit'
@@ -174,22 +173,6 @@ def get_default_options():
   }
 
   options.append(enable_background_polling)
-
-  max_tdp_on_resume = {
-    'name': t('ADVANCED_MAX_TDP_ON_RESUME', 'Max TDP On Resume'),
-    'type': AdvancedOptionsType.BOOLEAN.value,
-    'defaultValue': True,
-    'description': t('ADVANCED_MAX_TDP_ON_RESUME_DESC', 'When you resume from suspend, temporarily sets TDP to max value for X seconds.'),
-    'currentValue': get_value(DefaultSettings.MAX_TDP_ON_RESUME, True),
-    'statePath': DefaultSettings.MAX_TDP_ON_RESUME.value,
-    'disabled': {
-      'ifFalsy': [DefaultSettings.ENABLE_TDP_CONTROL.value],
-      'hideIfDisabled': True
-    }
-  }
-
-  options.append(max_tdp_on_resume)
-
 
   if not device_utils.is_intel():
     # enable apu-slow-limit control
