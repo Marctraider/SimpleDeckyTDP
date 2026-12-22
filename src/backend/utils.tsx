@@ -26,7 +26,6 @@ export enum AdvancedOptionsEnum {
   ENABLE_POWER_CONTROL = "enablePowercontrol",
   ENABLE_BACKGROUND_POLLING = "enableBackgroundPolling",
   ENABLE_AUTOMATIC_CPU_MANAGEMENT = "enableAutomaticEppManagement",
-  MAX_TDP_ON_RESUME = "maxTdpOnResume",
   MAX_TDP_ON_GAME_PROFILE_CHANGE = "maxTdpOnGameProfileChange",
   AC_POWER_PROFILES = "acPowerProfiles",
   USE_PLATFORM_PROFILE = "platformProfile",
