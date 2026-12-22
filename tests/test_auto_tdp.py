@@ -758,10 +758,64 @@ class AutoTdpControllerTests(unittest.TestCase):
     service.enabled = True
     service.profile = {"tdp": 20}
     service.stop = Mock()
+    service.thread = Mock()
+    service.thread.is_alive.return_value = True
 
     service.deactivate_for_manual_write()
 
     service.stop.assert_called_once_with(restore=False)
+    self.assertTrue(service.shutdown_event.is_set())
+    service.thread.join.assert_called_once_with(timeout=2)
+
+  def test_worker_is_not_started_until_auto_tdp_owns_a_profile(self):
+    service = auto_tdp.AutoTdpControllerService()
+
+    service.start()
+
+    self.assertIsNone(service.thread)
+
+  def test_worker_stops_on_disabled_profile_and_restarts_when_reenabled(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = True
+    service.owns_profile = True
+    service._next_wait_seconds = Mock(return_value=30.0)
+
+    service.start()
+    first_thread = service.thread
+    self.assertTrue(first_thread.is_alive())
+
+    service.deactivate_for_manual_write()
+
+    self.assertFalse(first_thread.is_alive())
+    self.assertIsNone(service.thread)
+    self.assertTrue(service.shutdown_event.is_set())
+
+    service.enabled = True
+    service.owns_profile = True
+    service.start()
+    second_thread = service.thread
+
+    self.assertIsNot(second_thread, first_thread)
+    self.assertTrue(second_thread.is_alive())
+
+    service.shutdown()
+    self.assertFalse(second_thread.is_alive())
+
+  def test_worker_remains_available_for_telemetry_failure_recovery(self):
+    service = auto_tdp.AutoTdpControllerService()
+    service.enabled = False
+    service.owns_profile = True
+    service.telemetry_failure_reason = "MangoHud telemetry became stale"
+    service._next_wait_seconds = Mock(return_value=30.0)
+
+    service.start()
+    worker = service.thread
+
+    self.assertIsNotNone(worker)
+    self.assertTrue(worker.is_alive())
+
+    service.shutdown()
+    self.assertFalse(worker.is_alive())
 
   def test_restore_after_fallback_uses_effective_profile_ceiling(self):
     service = auto_tdp.AutoTdpControllerService()

@@ -311,16 +311,64 @@ class AutoTdpControllerService:
     self.telemetry_recovery_retry_at = None
 
   def start(self):
-    with self.lock:
-      if self.thread and self.thread.is_alive():
+    """Start the worker only while Auto TDP owns an active/recovering profile."""
+    while True:
+      with self.lock:
+        should_run = self.enabled or (
+          self.owns_profile and self.telemetry_failure_reason is not None
+        )
+        if not should_run:
+          return
+
+        thread = self.thread
+        if thread is None or not thread.is_alive():
+          self.shutdown_event.clear()
+          self.thread = threading.Thread(
+            target=self._run,
+            name="SimpleDeckyTDP-AutoTDP",
+            daemon=True,
+          )
+          self.thread.start()
+          return
+
+        if not self.shutdown_event.is_set():
+          return
+
+      # A previous deactivation requested shutdown. Join outside the service
+      # lock before clearing the event or creating the next worker.
+      if thread is threading.current_thread():
         return
-      self.shutdown_event.clear()
-      self.thread = threading.Thread(
-        target=self._run,
-        name="SimpleDeckyTDP-AutoTDP",
-        daemon=True,
+      thread.join()
+      with self.lock:
+        if self.thread is thread and not thread.is_alive():
+          self.thread = None
+
+  def _stop_worker(self, only_if_inactive=False):
+    """Wake and join the worker without holding the lock it needs to exit."""
+    with self.lock:
+      should_run = self.enabled or (
+        self.owns_profile and self.telemetry_failure_reason is not None
       )
-      self.thread.start()
+      if only_if_inactive and should_run:
+        return
+
+      self.shutdown_event.set()
+      thread = self.thread
+
+    if (
+      thread
+      and thread.is_alive()
+      and thread is not threading.current_thread()
+    ):
+      thread.join(timeout=2)
+
+    with self.lock:
+      if self.thread is thread and thread and not thread.is_alive():
+        self.thread = None
+
+  def stop_worker_if_inactive(self):
+    """Stop a worker left over after an unsuccessful profile activation."""
+    self._stop_worker(only_if_inactive=True)
 
   def _profile_values(self, profile):
     try:
@@ -759,12 +807,16 @@ class AutoTdpControllerService:
       self.telemetry_recovery_retry_at = None
 
   def deactivate_for_manual_write(self):
-    """Stop Auto TDP and honor its write cooldown before applying a profile."""
+    """Stop Auto TDP and its worker before applying a manual profile write."""
     with self.lock:
       if self.owns_profile or self.enabled or self.profile is not None:
         self.stop(restore=False)
-        return
-      self._wait_for_write_cooldown_locked()
+      else:
+        self._wait_for_write_cooldown_locked()
+
+    # The worker may be waiting on its 115 ms telemetry cadence. Signal it and
+    # join after releasing the service lock so it can observe shutdown cleanly.
+    self._stop_worker()
 
   def shutdown(self):
     self.shutdown_event.set()
@@ -1143,8 +1195,16 @@ def configure(profile, profile_id="default", retry_after_failure=False):
     # controller before normal profile application writes its own TDP.
     _service.deactivate_for_manual_write()
     return False
-  _service.start()
-  return _service.configure(profile, profile_id, retry_after_failure)
+
+  configured = _service.configure(profile, profile_id, retry_after_failure)
+  if configured:
+    # Start only after the profile has successfully taken ownership. This
+    # also restarts the worker after a previously disabled profile.
+    _service.start()
+  else:
+    # Invalid/incomplete activation must not leave a dormant worker behind.
+    _service.stop_worker_if_inactive()
+  return configured
 
 
 def resume():
