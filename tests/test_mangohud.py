@@ -287,25 +287,25 @@ class MangoHudResetTests(unittest.TestCase):
       log_dir = os.path.join(directory, "auto-tdp-logs")
       os.makedirs(log_dir)
       with open(os.path.join(log_dir, "session.csv"), "w", encoding="utf-8") as stream:
-        stream.write("fps\\n60\\n")
+        stream.write("fps\n60\n")
 
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(
-          "vsync=0\\n"
-          f"{mangohud.MANAGED_HEADER}\\n"
-          "no_display\\n"
-          "fps_limit=45\\n"
-          "fps_limit_method=early\\n"
+          "vsync=0\n"
+          f"{mangohud.MANAGED_HEADER}\n"
+          "no_display\n"
+          "fps_limit=45\n"
+          "fps_limit_method=early\n"
         )
 
       with open(mangoapp_path, "w", encoding="utf-8") as stream:
         stream.write(
-          "vsync=0\\n"
-          f"{mangohud.MANGOAPP_LOG_BEGIN}\\n"
-          "output_folder=/tmp/auto-tdp-logs\\n"
-          "autostart_log=1\\n"
-          "log_interval=115\\n"
-          f"{mangohud.MANGOAPP_LOG_END}\\n"
+          "vsync=0\n"
+          f"{mangohud.MANGOAPP_LOG_BEGIN}\n"
+          "output_folder=/tmp/auto-tdp-logs\n"
+          "autostart_log=1\n"
+          "log_interval=115\n"
+          f"{mangohud.MANGOAPP_LOG_END}\n"
         )
 
       with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
@@ -322,7 +322,7 @@ class MangoHudResetTests(unittest.TestCase):
       self.assertTrue(result)
       with open(config_path, "r", encoding="utf-8") as stream:
         user_config = stream.read()
-      self.assertEqual(user_config, "vsync=0\\n")
+      self.assertEqual(user_config, "vsync=0\n")
       with open(mangoapp_path, "r", encoding="utf-8") as stream:
         game_config = stream.read()
       self.assertIn("vsync=0", game_config)
@@ -336,10 +336,10 @@ class MangoHudResetTests(unittest.TestCase):
       log_dir = os.path.join(directory, "auto-tdp-logs")
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(
-          f"{mangohud.MANAGED_HEADER}\\n"
-          "no_display\\n"
-          "fps_limit=0\\n"
-          "fps_limit_method=late\\n"
+          f"{mangohud.MANAGED_HEADER}\n"
+          "no_display\n"
+          "fps_limit=0\n"
+          "fps_limit_method=late\n"
         )
 
       with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
