@@ -1,6 +1,6 @@
 import { callable, call } from "@decky/api";
 import { IS_DESKTOP } from "../components/atoms/DeckyFrontendLib";
-import { PowerControlInfo } from "../utils/constants";
+import { PowerControlInfo, SchedExtInfo, SchedExtPowerProfileId } from "../utils/constants";
 
 export enum Devices {
   LEGION_GO = "83E1",
@@ -96,6 +96,8 @@ export enum ServerAPIMethods {
   GET_POWER_CONTROL_INFO = "get_power_control_info",
   GET_CURRENT_EPP = "get_current_epp",
   GET_CURRENT_POWER_GOVERNOR = "get_current_power_governor",
+  GET_SCHED_EXT_INFO = "get_sched_ext_info",
+  APPLY_SCHED_EXT_PROFILE = "apply_sched_ext_profile",
   GET_IS_STEAM_RUNNING = "is_steam_running",
   GET_SUPPORTS_CUSTOM_AC_POWER_MANAGEMENT = "supports_custom_ac_power_management",
   GET_CURRENT_AC_POWER_STATUS = "get_ac_power_status",
@@ -220,6 +222,22 @@ export const getCurrentEpp = callable<[], string | null>(
 export const getCurrentPowerGovernor = callable<[], string | null>(
   ServerAPIMethods.GET_CURRENT_POWER_GOVERNOR,
 );
+
+export const getSchedExtInfo = callable<[], SchedExtInfo>(
+  ServerAPIMethods.GET_SCHED_EXT_INFO,
+);
+
+export const applySchedExtProfile = ({
+  powerProfileId,
+}: {
+  powerProfileId: SchedExtPowerProfileId;
+}) => {
+  if (IS_DESKTOP) {
+    return call(ServerAPIMethods.APPLY_SCHED_EXT_PROFILE, { powerProfileId });
+  }
+
+  return call(ServerAPIMethods.APPLY_SCHED_EXT_PROFILE, powerProfileId);
+};
 
 export const getSupportsCustomAcPower = callable(
   ServerAPIMethods.GET_SUPPORTS_CUSTOM_AC_POWER_MANAGEMENT,
