@@ -13,6 +13,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import PowerControl from "./components/molecules/PowerControl";
 import MangoHudFpsLimiter from "./components/molecules/MangoHudFpsLimiter";
 import AutoTdp from "./components/molecules/AutoTdp";
+import SchedExt from "./components/molecules/SchedExt";
 import { DeckySection } from "./components/atoms/DeckyFrontendLib";
 import { useIsDesktop } from "./hooks/desktopHooks";
 import { AdvancedOptionsEnum } from "./backend/utils";
@@ -41,6 +42,7 @@ const App: FC = memo(({}) => {
           <PowerControl />
           <MangoHudFpsLimiter />
           {supportsAutoTdp && <AutoTdp />}
+          <SchedExt />
           <>
             <TdpRange />
             <PollTdp />
