@@ -26,7 +26,7 @@ This fork is based on [aarron-lee/SimpleDeckyTDP](https://github.com/aarron-lee/
 - Manages only the shared MangoHud configuration entries it owns: `no_display`, `fps_limit` and `fps_limit_method`. Other user configuration lines are preserved. Disabling the limiter writes `fps_limit=0`; the key is not removed.
 - Resolves the Steam user's configuration directory through Decky's user-home information when the plugin runs as root, and preserves existing file ownership and permissions.
 - Writes the shared `MangoHud.conf` through an atomic file replacement, so another process cannot open a zero-length or partially written configuration during an update.
-- MangoHud must already be installed and injected into a game for the in-game limiter to work. This plugin does not install or inject MangoHud, and changing the file does not reload an already-running game's MangoHud layer.
+- MangoHud must already be installed and injected into a game for the in-game limiter to work. This plugin does not install or inject MangoHud. Linux MangoHud builds with the upstream config watcher can reload the changed configuration in already-running games.
 
 ### Independent profile application
 
