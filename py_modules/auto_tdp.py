@@ -32,7 +32,10 @@ TELEMETRY_POLL_SECONDS = FAST_CONTROL_INTERVAL_SECONDS
 TELEMETRY_STALE_SECONDS = 5.0
 LOG_START_TIMEOUT_SECONDS = 20.0
 TELEMETRY_RECOVERY_RETRY_SECONDS = 5.0
-MANGOAPP_CONFIG_REFRESH_SECONDS = 1.0
+# These are discovery checks only. CSV ingestion remains at 115 ms; discovery
+# is slower to avoid repeatedly scanning /proc and the log directory.
+MANGOAPP_CONFIG_REFRESH_SECONDS = 2.0
+LOG_DISCOVERY_REFRESH_SECONDS = 2.0
 MIN_TDP_WRITE_INTERVAL_SECONDS = 1.01
 HISTORY_SIZE = 6
 RYZENADJ_TDP_INCREMENT_W = 0.1
@@ -298,6 +301,7 @@ class AutoTdpControllerService:
     self.enabled_sockets = set()
     self.mangoapp_config_path = None
     self.next_mangoapp_config_check_at = 0.0
+    self.next_log_discovery_check_at = 0.0
     self.failure_count = 0
     self.pending_restore = None
     self.logging_restart_attempted = False
@@ -448,6 +452,7 @@ class AutoTdpControllerService:
       self.enabled_sockets.clear()
       self.mangoapp_config_path = None
       self.next_mangoapp_config_check_at = 0.0
+      self.next_log_discovery_check_at = 0.0
       self.failure_count = 0
       self.pending_restore = None
       self.logging_restart_attempted = False
@@ -574,6 +579,7 @@ class AutoTdpControllerService:
     self.enabled_sockets.clear()
     self.mangoapp_config_path = None
     self.next_mangoapp_config_check_at = 0.0
+    self.next_log_discovery_check_at = 0.0
 
   def _wait_for_write_cooldown_locked(self):
     """Wait until at least 1.01 seconds have elapsed after the last WMI sequence."""
@@ -794,6 +800,13 @@ class AutoTdpControllerService:
 
     if self.logging_started_at is None:
       return
+
+    # Log-file discovery is separate from telemetry ingestion. Keep it below
+    # the 5-second stale-data threshold so rotation is detected before the
+    # controller mistakes a rotated file for lost telemetry.
+    if now < self.next_log_discovery_check_at:
+      return
+    self.next_log_discovery_check_at = now + LOG_DISCOVERY_REFRESH_SECONDS
 
     latest_log = mangohud.find_latest_log(self.logging_started_at - 2.0)
     if latest_log and latest_log != self.log_path:
