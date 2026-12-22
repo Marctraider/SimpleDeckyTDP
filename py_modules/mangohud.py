@@ -2,6 +2,8 @@ import glob
 import os
 import pwd
 import re
+import stat
+import tempfile
 import time
 
 import decky_plugin
@@ -314,6 +316,60 @@ def _ensure_directory(config_dir, owner):
       os.chmod(directory, 0o755)
 
 
+def _write_mangohud_config_atomically(config_path, content, owner=None, config_existed=False):
+  """Replace MangoHud.conf atomically without exposing a truncated file.
+
+  Resolve the path first so a user-config symlink remains intact and its target
+  is replaced. MangoHud's injected overlay reads this file during startup (or
+  when explicitly reloaded); unlike Gamescope mangoapp's live config, it does
+  not need this file's inode to remain unchanged.
+  """
+  target_path = os.path.realpath(config_path)
+  config_dir = os.path.dirname(target_path)
+  basename = os.path.basename(target_path)
+
+  try:
+    existing_stat = os.stat(target_path)
+  except FileNotFoundError:
+    existing_stat = None
+
+  descriptor, temporary_path = tempfile.mkstemp(
+    prefix=f".{basename}.",
+    suffix=".tmp",
+    dir=config_dir,
+  )
+
+  try:
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+      stream.write(content)
+      stream.flush()
+      os.fsync(stream.fileno())
+
+    if existing_stat is not None:
+      if os.geteuid() == 0:
+        os.chown(temporary_path, existing_stat.st_uid, existing_stat.st_gid)
+      os.chmod(temporary_path, stat.S_IMODE(existing_stat.st_mode))
+    else:
+      if owner and os.geteuid() == 0:
+        os.chown(temporary_path, owner[0], owner[1])
+      os.chmod(temporary_path, 0o644)
+
+    os.replace(temporary_path, target_path)
+
+    # Make the directory entry update durable as well as the file contents.
+    directory_fd = os.open(config_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+      os.fsync(directory_fd)
+    finally:
+      os.close(directory_fd)
+  except Exception:
+    try:
+      os.unlink(temporary_path)
+    except OSError:
+      pass
+    raise
+
+
 def _is_active_option(line, option):
   return re.match(r"^\s*" + re.escape(option) + r"\s*=", line) is not None
 
@@ -383,19 +439,12 @@ def apply_profile(profile):
   if content == existing_content:
     return config_path
 
-  # Keep the existing inode: MangoHud watches this file for IN_MODIFY and
-  # reloads the config after the write. This also preserves symlink targets.
-  with open(config_path, "w", encoding="utf-8") as config_file:
-    config_file.write(content)
-    config_file.flush()
-    os.fsync(config_file.fileno())
-
-  # Newly created files are owned by root when Decky runs with the root flag.
-  # Transfer ownership so the handheld user can still edit their MangoHud
-  # configuration normally. Existing files retain their original ownership.
-  if not config_existed and owner:
-    os.chown(config_path, owner[0], owner[1])
-    os.chmod(config_path, 0o644)
+  _write_mangohud_config_atomically(
+    config_path,
+    content,
+    owner=owner,
+    config_existed=config_existed,
+  )
 
   return config_path
 
