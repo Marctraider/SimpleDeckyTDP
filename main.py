@@ -15,6 +15,7 @@ from devices import lenovo
 import charge_limit
 import mangohud
 import auto_tdp
+import sched_ext
 import i18n
 
 class Plugin:
@@ -71,6 +72,36 @@ class Plugin:
     except Exception as e:
       decky_plugin.logger.error(f'{__name__} get_current_power_governor {e}')
       return None
+
+
+  async def get_sched_ext_info(self):
+    return sched_ext.get_info()
+
+  async def apply_sched_ext_profile(self, powerProfileId):
+    if powerProfileId not in ('ac', 'dc'):
+      return {'success': False, 'error': 'Invalid AC/DC scheduler profile'}
+
+    settings = get_saved_settings()
+    profiles = settings.get('schedExtProfiles', {})
+    profile = profiles.get(powerProfileId, {
+      'scheduler': 'system',
+      'mode': 0,
+    })
+
+    try:
+      result = sched_ext.apply_profile(profile)
+      decky_plugin.logger.info(
+        f"Applied sched-ext {powerProfileId.upper()} profile: "
+        f"{profile.get('scheduler', 'system')} / {profile.get('mode', 0)} "
+        f"({result.get('message', 'requested')})"
+      )
+      return result
+    except Exception as e:
+      decky_plugin.logger.error(
+        f'{__name__} failed to apply sched-ext {powerProfileId.upper()} profile: {e}'
+      )
+      return {'success': False, 'error': str(e)}
+
 
   async def get_settings(self):
     try:
