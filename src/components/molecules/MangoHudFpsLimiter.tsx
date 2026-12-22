@@ -35,6 +35,23 @@ const MangoHudFpsLimiter = () => {
   return (
     <DeckySection title={t("MANGOHUD_FPS_LIMIT_TITLE", "MangoHud FPS Limiter")}>
       <DeckyRow>
+        <div
+          style={{
+            width: "100%",
+            color: "#e5a84b",
+            fontSize: "12px",
+            lineHeight: 1.4,
+            padding: "4px 12px",
+          }}
+        >
+          Warning: Switching between profiles with different FPS limiter settings
+          (enabled state, FPS limit, or method) rewrites MangoHud.conf and triggers
+          a live MangoHud reload. This may crash some running games, including
+          when switching between AC and battery profiles. Keep these settings
+          identical across profiles, or switch profiles only while the game is closed.
+        </div>
+      </DeckyRow>
+      <DeckyRow>
         <DeckyToggle
           label={t("MANGOHUD_FPS_LIMIT_ENABLE", "Enable FPS limiter")}
           checked={enabled}
