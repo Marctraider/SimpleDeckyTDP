@@ -47,7 +47,7 @@ const AutoTdp = () => {
     void refreshStatus();
     const intervalId = window.setInterval(() => {
       void refreshStatus();
-    }, 1500);
+    }, 5000);
 
     return () => {
       disposed = true;
