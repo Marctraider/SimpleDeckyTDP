@@ -138,11 +138,11 @@ class MangoHudProfileTests(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
       existing = (
-        "vsync=0\\n\\n"
-        f"{mangohud.MANAGED_HEADER}\\n"
-        "no_display\\n"
-        "fps_limit=60\\n"
-        "fps_limit_method=late\\n"
+        "vsync=0\n\n"
+        f"{mangohud.MANAGED_HEADER}\n"
+        "no_display\n"
+        "fps_limit=60\n"
+        "fps_limit_method=late\n"
       )
       with open(config_path, "w", encoding="utf-8") as stream:
         stream.write(existing)
