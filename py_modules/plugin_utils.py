@@ -24,13 +24,11 @@ PROFILE_APPLY_DOMAINS = frozenset({
   "cpu_power",
 })
 
-# Background polling keeps the hardware controls asserted, but does not touch
-# MangoHud's user config file or reinitialize the charge-limit subsystem.
+# Background polling only reasserts the active profile's fixed TDP. GPU and CPU
+# controls are applied on profile transitions or explicit setting changes.
+# Auto TDP remains authoritative when enabled and owns the TDP domain.
 POLL_PROFILE_APPLY_DOMAINS = frozenset({
   "tdp",
-  "gpu",
-  "cpu_boost",
-  "cpu_power",
 })
 
 
