@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { getCurrentEpp } from "../../backend/utils";
 import { getPowerControlInfoSelector } from "../../redux-modules/settingsSlice";
+import { RootState } from "../../redux-modules/store";
 import {
   PowerControlInfo,
   simpleEppLabels,
@@ -23,11 +24,11 @@ const EppMonitor = ({
 }) => {
   const { scalingDriver, pstateStatus, eppOptions } = powerControlInfo;
   const epp = useSelector(
-    (state: Parameters<ReturnType<typeof getPowerControlInfoSelector>>[0]) =>
+    (state: RootState) =>
       getPowerControlInfoSelector(scalingDriver)(state).epp,
   );
   const powerGovernor = useSelector(
-    (state: Parameters<ReturnType<typeof getPowerControlInfoSelector>>[0]) =>
+    (state: RootState) =>
       getPowerControlInfoSelector(scalingDriver)(state).powerGovernor,
   );
   const [currentEpp, setCurrentEpp] = useState<string | null | undefined>(
