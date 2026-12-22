@@ -158,6 +158,27 @@ class AutoTdpControllerTests(unittest.TestCase):
     self.assertEqual(service.logging_started_at, 100.0)
     self.assertEqual(service.logging_started_monotonic, 10.0)
 
+  def test_logging_discovery_is_throttled_independently_of_csv_ingestion(self):
+    service = auto_tdp.AutoTdpControllerService()
+    mangohud.enable_mangoapp_logging.reset_mock()
+    mangohud.find_latest_log.reset_mock()
+    mangohud.enable_mangoapp_logging.return_value = "/tmp/mangohud.123"
+    mangohud.find_latest_log.return_value = "/tmp/auto.csv"
+
+    service._discover_logging_locked(10.0)
+    self.assertEqual(mangohud.enable_mangoapp_logging.call_count, 1)
+    self.assertEqual(mangohud.find_latest_log.call_count, 1)
+
+    # The worker may still wake at 115 ms to ingest CSV samples, but neither
+    # directory/process discovery operation should run on every wakeup.
+    service._discover_logging_locked(10.5)
+    self.assertEqual(mangohud.enable_mangoapp_logging.call_count, 1)
+    self.assertEqual(mangohud.find_latest_log.call_count, 1)
+
+    service._discover_logging_locked(12.0)
+    self.assertEqual(mangohud.enable_mangoapp_logging.call_count, 2)
+    self.assertEqual(mangohud.find_latest_log.call_count, 2)
+
   def test_discover_logging_preserves_csv_tail_when_same_file_returns(self):
     service = auto_tdp.AutoTdpControllerService()
     service.mangoapp_config_path = "/tmp/mangohud.123"
