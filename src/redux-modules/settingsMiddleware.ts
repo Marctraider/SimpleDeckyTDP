@@ -28,7 +28,7 @@ import {
 } from "../backend/utils";
 import { PayloadAction } from "@reduxjs/toolkit";
 import { cleanupAction, resumeAction } from "./extraActions";
-import { debounce } from "lodash";
+import { debounce, isEqual } from "lodash";
 import { clearPollingInterval, setPolling } from "./pollingMiddleware";
 import { PERSIST_DEBOUNCE_MS } from "../utils/constants";
 
@@ -38,6 +38,53 @@ const resetTdpActionTypes = [
   setCurrentGameInfo.type,
   updateInitialLoad.type,
 ] as string[];
+
+const PROFILE_DOMAIN_FIELDS: Record<string, string[]> = {
+  fps: ["fpsLimitEnabled", "fpsLimit", "fpsLimitMethod"],
+  tdp: [
+    "tdp",
+    "spptOffset",
+    "fpptOffset",
+    "autoTdpEnabled",
+    "autoTdpTargetFps",
+  ],
+  gpu: [
+    "gpuMode",
+    "minGpuFrequency",
+    "maxGpuFrequency",
+    "fixedGpuFrequency",
+  ],
+  cpu_boost: ["cpuBoost"],
+  cpu_power: ["powerControls"],
+};
+
+const getActiveProfile = (settings: any) => {
+  const profileId = settings.enableTdpProfiles
+    ? settings.currentGameId
+    : "default";
+  return (
+    settings.tdpProfiles?.[profileId] ??
+    settings.tdpProfiles?.default ??
+    {}
+  );
+};
+
+const getChangedProfileDomains = (
+  previousState: any,
+  nextState: any,
+): string[] => {
+  const previousProfile = getActiveProfile(previousState.settings ?? {});
+  const nextProfile = getActiveProfile(nextState.settings ?? {});
+
+  return Object.entries(PROFILE_DOMAIN_FIELDS)
+    .filter(([, fields]) =>
+      fields.some(
+        (field) =>
+          !isEqual(previousProfile[field], nextProfile[field]),
+      ),
+    )
+    .map(([domain]) => domain);
+};
 
 const debouncedPersistTdp = debounce(persistTdp, PERSIST_DEBOUNCE_MS);
 
@@ -87,6 +134,7 @@ export const settingsMiddleware =
   (store: { getState: () => any }) =>
   (dispatch: Dispatch) =>
   (action: PayloadAction<unknown>) => {
+    const previousState = store.getState();
     const result = dispatch(action);
 
     const state = store.getState();
@@ -159,10 +207,19 @@ export const settingsMiddleware =
     }
 
     if (resetTdpActionTypes.includes(action.type)) {
+      // Initial load must apply the selected profile once. For later profile
+      // transitions or profile edits, apply only the domains whose values
+      // actually changed; an FPS-only difference must not rewrite hardware.
+      const applyDomains =
+        action.type === updateInitialLoad.type
+          ? undefined
+          : getChangedProfileDomains(previousState, state);
+
       saveTdpProfiles({
         tdpProfiles: state.settings.tdpProfiles,
         currentGameId: activeGameId,
         advanced: advancedState,
+        applyDomains,
       });
       setPolling();
     }
