@@ -6,7 +6,7 @@ import advanced_options
 import power_utils
 import cpu_utils
 import os
-from plugin_settings import merge_tdp_profiles, get_saved_settings, get_tdp_profile, get_active_tdp_profile, per_game_profiles_enabled, set_setting as persist_setting
+from plugin_settings import merge_tdp_profiles, get_saved_settings, get_tdp_profile, per_game_profiles_enabled, set_setting as persist_setting
 from gpu_utils import get_gpu_frequency_range
 import plugin_utils
 import steam_info
@@ -216,15 +216,14 @@ class Plugin:
     return plugin_update.get_latest_version()
 
   async def poll_tdp(self, currentGameId: str):
-    settings = get_saved_settings()
-    tdp_profile = get_tdp_profile('default')
-
-    if settings.get('enableTdpProfiles'):
-      tdp_profile = get_tdp_profile(currentGameId) or tdp_profile
+    # The frontend passes the resolved active profile ID ("default" when
+    # per-game profiles are disabled), so no persisted-setting lookup is
+    # needed here.
+    profile_id = currentGameId or 'default'
+    tdp_profile = get_tdp_profile(profile_id) or get_tdp_profile('default')
 
     try:
       with plugin_timeout.time_limit(3):
-        profile_id = currentGameId if settings.get('enableTdpProfiles') else 'default'
         plugin_utils.set_values_for_tdp_profile(
           tdp_profile,
           profile_id=profile_id,
@@ -241,9 +240,9 @@ class Plugin:
       merge_tdp_profiles(tdpProfiles)
       persist_setting('advanced', advanced)
 
-      tdp_profile = get_active_tdp_profile(currentGameId)
-      settings = get_saved_settings()
-      profile_id = currentGameId if settings.get('enableTdpProfiles') else 'default'
+      # The frontend passes the resolved active profile ID.
+      profile_id = currentGameId or 'default'
+      tdp_profile = get_tdp_profile(profile_id) or get_tdp_profile('default')
 
       try:
         with plugin_timeout.time_limit(3):
