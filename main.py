@@ -205,7 +205,12 @@ class Plugin:
     }
     merge_tdp_profiles(tdp_profiles)
 
-    return plugin_utils.set_values_for_game_id(gameId)
+    tdp_profile = get_tdp_profile(gameId)
+    try:
+      with plugin_timeout.time_limit(3):
+        plugin_utils.apply_cpu_boost_for_tdp_profile(tdp_profile)
+    except Exception as e:
+      decky_plugin.logger.error(f'{__name__} failed to apply CPU boost: {e}')
   
   async def get_latest_version_num(self):
     return plugin_update.get_latest_version()
@@ -220,14 +225,18 @@ class Plugin:
     try:
       with plugin_timeout.time_limit(3):
         profile_id = currentGameId if settings.get('enableTdpProfiles') else 'default'
-        plugin_utils.set_values_for_tdp_profile(tdp_profile, profile_id=profile_id)
+        plugin_utils.set_values_for_tdp_profile(
+          tdp_profile,
+          profile_id=profile_id,
+          apply_domains=plugin_utils.POLL_PROFILE_APPLY_DOMAINS,
+        )
     except Exception as e:
       decky_plugin.logger.error(f'main#poll_tdp file timeout {e}')
       return False
 
     return True      
 
-  async def save_tdp(self, tdpProfiles, currentGameId, advanced):
+  async def save_tdp(self, tdpProfiles, currentGameId, advanced, applyDomains=None):
     try:
       merge_tdp_profiles(tdpProfiles)
       persist_setting('advanced', advanced)
@@ -239,7 +248,10 @@ class Plugin:
       try:
         with plugin_timeout.time_limit(3):
           plugin_utils.set_values_for_tdp_profile(
-            tdp_profile, profile_id=profile_id, retry_auto_tdp=True
+            tdp_profile,
+            profile_id=profile_id,
+            retry_auto_tdp=True,
+            apply_domains=applyDomains,
           )
       except Exception as e:
         decky_plugin.logger.error(f'main#save_tdp file timeout {e}')
