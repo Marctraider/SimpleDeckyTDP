@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import stat
 import sys
 import tempfile
 import types
@@ -147,6 +148,108 @@ class MangoHudProfileTests(unittest.TestCase):
 
       self.assertIn("fps_limit=0", content)
       self.assertIn("fps_limit_method=late", content)
+
+
+  def test_disabled_limiter_keeps_managed_lines_and_sets_limit_to_zero(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      original = (
+        "vsync=0\\n"
+        "fps_limit=72\\n"
+        "fps_limit_method=early\\n"
+        "no_display\\n"
+        "# fps_limit=55\\n"
+        "toggle_hud=Shift_R\\n"
+      )
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write(original)
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ):
+        mangohud.apply_profile({
+          "fpsLimitEnabled": False,
+          "fpsLimit": 72,
+          "fpsLimitMethod": "early",
+        })
+
+      with open(config_path, "r", encoding="utf-8") as stream:
+        content = stream.read()
+
+      active_lines = [
+        line.strip()
+        for line in content.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+      ]
+      self.assertEqual(active_lines.count("fps_limit=0"), 1)
+      self.assertEqual(active_lines.count("fps_limit_method=early"), 1)
+      self.assertEqual(active_lines.count("no_display"), 1)
+      self.assertIn("vsync=0", active_lines)
+      self.assertIn("toggle_hud=Shift_R", active_lines)
+      self.assertIn("# fps_limit=55", content)
+
+  def test_atomic_replace_keeps_old_config_until_complete_file_is_ready(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      original = "vsync=0\\n"
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write(original)
+
+      real_replace = os.replace
+      replace_calls = []
+
+      def inspect_then_replace(source, destination):
+        with open(destination, "r", encoding="utf-8") as stream:
+          self.assertEqual(stream.read(), original)
+        with open(source, "r", encoding="utf-8") as stream:
+          staged = stream.read()
+        self.assertIn("fps_limit=0\\n", staged)
+        self.assertIn("fps_limit_method=late\\n", staged)
+        replace_calls.append((source, destination))
+        real_replace(source, destination)
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ), patch.object(mangohud.os, "replace", side_effect=inspect_then_replace):
+        mangohud.apply_profile({"fpsLimitEnabled": False})
+
+      self.assertEqual(len(replace_calls), 1)
+      with open(config_path, "r", encoding="utf-8") as stream:
+        updated = stream.read()
+      self.assertIn("fps_limit=0\\n", updated)
+      self.assertIn("no_display\\n", updated)
+
+  def test_atomic_write_preserves_existing_file_permissions(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write("vsync=0\\n")
+      os.chmod(config_path, 0o640)
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ):
+        mangohud.apply_profile({"fpsLimitEnabled": False})
+
+      self.assertEqual(stat.S_IMODE(os.stat(config_path).st_mode), 0o640)
+
+  def test_atomic_write_keeps_symlink_and_updates_its_target(self):
+    with tempfile.TemporaryDirectory() as directory:
+      target_path = os.path.join(directory, "custom.conf")
+      config_path = os.path.join(directory, "MangoHud.conf")
+      with open(target_path, "w", encoding="utf-8") as stream:
+        stream.write("vsync=0\\n")
+      os.symlink(target_path, config_path)
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ):
+        mangohud.apply_profile({"fpsLimitEnabled": False})
+
+      self.assertTrue(os.path.islink(config_path))
+      with open(target_path, "r", encoding="utf-8") as stream:
+        content = stream.read()
+      self.assertIn("fps_limit=0\\n", content)
 
 
 if __name__ == "__main__":
