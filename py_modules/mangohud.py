@@ -457,7 +457,14 @@ def reset_plugin_configuration():
   errors = []
 
   try:
-    disable_mangoapp_logging()
+    # Steam may leave generated /tmp/mangohud.* configs behind after a game
+    # exits. Remove our marked block from those files as well as the live one.
+    candidates = set(glob.glob("/tmp/mangohud.*"))
+    live_config, _owner = find_mangoapp_config()
+    if live_config:
+      candidates.add(live_config)
+    for config_path in candidates:
+      disable_mangoapp_logging(config_path)
   except Exception as error:
     errors.append(f"mangoapp logging config: {error}")
     decky_plugin.logger.warning(
