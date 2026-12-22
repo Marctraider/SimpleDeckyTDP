@@ -5,9 +5,7 @@ import {
   schedExtProfilesSelector,
   updateSchedExtProfile,
 } from "../../redux-modules/settingsSlice";
-import { RootState } from "../../redux-modules/store";
 import {
-  applySchedExtProfile,
   getSchedExtInfo,
 } from "../../backend/utils";
 import {
