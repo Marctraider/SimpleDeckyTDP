@@ -41,7 +41,8 @@ const SchedExt = () => {
   const dispatch = useDispatch();
   const profiles = useSelector(schedExtProfilesSelector);
   const isAcPower = useSelector(acPowerSelector);
-  const activeProfileId: SchedExtPowerProfileId = isAcPower ? "ac" : "dc";
+  const activeProfileId: SchedExtPowerProfileId | null =
+    typeof isAcPower === "boolean" ? (isAcPower ? "ac" : "dc") : null;
   const [info, setInfo] = useState<SchedExtInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
