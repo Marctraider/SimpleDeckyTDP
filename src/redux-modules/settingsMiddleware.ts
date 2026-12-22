@@ -41,21 +41,46 @@ const resetTdpActionTypes = [
 
 const debouncedPersistTdp = debounce(persistTdp, PERSIST_DEBOUNCE_MS);
 
-interface PersistGpuArgs {
+interface PersistProfileArgs {
   state: { settings: { tdpProfiles: Record<string, unknown> } };
   activeGameId: string;
   advancedState: Record<string, unknown>;
+  applyDomains: string[];
 }
 
-const persistGpu = ({ state, activeGameId, advancedState }: PersistGpuArgs) => {
+type PersistProfileInput = Omit<PersistProfileArgs, "applyDomains">;
+
+const persistProfileDomains = ({
+  state,
+  activeGameId,
+  advancedState,
+  applyDomains,
+}: PersistProfileArgs) => {
   return saveTdpProfiles({
     tdpProfiles: state.settings.tdpProfiles,
     currentGameId: activeGameId,
     advanced: advancedState,
+    applyDomains,
   });
 };
 
-const debouncedPersistGpu = debounce(persistGpu, PERSIST_DEBOUNCE_MS);
+const debouncedPersistGpu = debounce(
+  (args: PersistProfileInput) =>
+    persistProfileDomains({ ...args, applyDomains: ["gpu"] }),
+  PERSIST_DEBOUNCE_MS,
+);
+
+const debouncedPersistFps = debounce(
+  (args: PersistProfileInput) =>
+    persistProfileDomains({ ...args, applyDomains: ["fps"] }),
+  PERSIST_DEBOUNCE_MS,
+);
+
+const debouncedPersistAutoTdp = debounce(
+  (args: PersistProfileInput) =>
+    persistProfileDomains({ ...args, applyDomains: ["tdp"] }),
+  PERSIST_DEBOUNCE_MS,
+);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const settingsMiddleware =
@@ -75,21 +100,33 @@ export const settingsMiddleware =
       setPollTdp({ currentGameId: activeGameId });
     }
 
+    const persistProfileArgs = {
+      state,
+      activeGameId,
+      advancedState,
+    };
+
     if (
       action.type === setGpuMode.type ||
       action.type === setGpuFrequency.type ||
-      action.type === setFixedGpuFrequency.type ||
+      action.type === setFixedGpuFrequency.type
+    ) {
+      debouncedPersistGpu(persistProfileArgs);
+    }
+
+    if (
       action.type === setFpsLimitEnabled.type ||
       action.type === setFpsLimit.type ||
-      action.type === setFpsLimitMethod.type ||
+      action.type === setFpsLimitMethod.type
+    ) {
+      debouncedPersistFps(persistProfileArgs);
+    }
+
+    if (
       action.type === setAutoTdpEnabled.type ||
       action.type === setAutoTdpTargetFps.type
     ) {
-      debouncedPersistGpu({
-        state,
-        activeGameId,
-        advancedState,
-      });
+      debouncedPersistAutoTdp(persistProfileArgs);
     }
 
     if (
