@@ -40,7 +40,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       with patch.object(
         mangohud, "find_mangoapp_config", return_value=(config_path, None)
       ), patch.object(mangohud, "_ensure_directory"):
-        result = mangohud.enable_mangoapp_logging(log_dir, 250)
+        result = mangohud.enable_mangoapp_logging(log_dir, 115)
 
       self.assertEqual(result, config_path)
       with open(config_path, "r", encoding="utf-8") as stream:
@@ -48,7 +48,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       self.assertIn("fps_limit=60", content)
       self.assertIn("output_folder=" + log_dir, content)
       self.assertIn("autostart_log=1", content)
-      self.assertIn("log_interval=250", content)
+      self.assertIn("log_interval=115", content)
       self.assertEqual(content.count(mangohud.MANGOAPP_LOG_BEGIN), 1)
       self.assertEqual(content.count(mangohud.MANGOAPP_LOG_END), 1)
 
@@ -63,11 +63,11 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       with patch.object(
         mangohud, "find_mangoapp_config", return_value=(config_path, None)
       ), patch.object(mangohud, "_ensure_directory"):
-        mangohud.enable_mangoapp_logging(log_dir, 250)
+        mangohud.enable_mangoapp_logging(log_dir, 115)
         with open(config_path, "r", encoding="utf-8") as stream:
           first = stream.read()
 
-        mangohud.enable_mangoapp_logging(log_dir, 250)
+        mangohud.enable_mangoapp_logging(log_dir, 115)
         with open(config_path, "r", encoding="utf-8") as stream:
           second = stream.read()
 
@@ -78,7 +78,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
         with open(config_path, "w", encoding="utf-8") as stream:
           stream.write("fps_limit=30\n")
 
-        mangohud.enable_mangoapp_logging(log_dir, 250)
+        mangohud.enable_mangoapp_logging(log_dir, 115)
         with open(config_path, "r", encoding="utf-8") as stream:
           recovered = stream.read()
 
@@ -96,7 +96,7 @@ class MangoappLoggingConfigTests(unittest.TestCase):
       with patch.object(
         mangohud, "find_mangoapp_config", return_value=(config_path, None)
       ), patch.object(mangohud, "_ensure_directory"):
-        mangohud.enable_mangoapp_logging(log_dir, 250)
+        mangohud.enable_mangoapp_logging(log_dir, 115)
 
       self.assertTrue(mangohud.disable_mangoapp_logging(config_path))
       with open(config_path, "r", encoding="utf-8") as stream:
