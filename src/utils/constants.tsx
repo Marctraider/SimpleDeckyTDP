@@ -41,7 +41,7 @@ export type PowerControlInfo = {
   powerGovernorOptions: string[];
   scalingDriver: string;
   supportsCpuBoost: boolean;
-  pstateStatus?: string;
+  pstateStatus?: string | null;
   deviceName?: string;
 };
 
