@@ -134,6 +134,33 @@ class MangoHudProfileTests(unittest.TestCase):
       self.assertNotIn("autostart_log", content)
       self.assertNotIn("output_folder", content)
 
+  def test_apply_profile_does_not_replace_file_when_fps_settings_are_unchanged(self):
+    with tempfile.TemporaryDirectory() as directory:
+      config_path = os.path.join(directory, "MangoHud.conf")
+      existing = (
+        "vsync=0\\n\\n"
+        f"{mangohud.MANAGED_HEADER}\\n"
+        "no_display\\n"
+        "fps_limit=60\\n"
+        "fps_limit_method=late\\n"
+      )
+      with open(config_path, "w", encoding="utf-8") as stream:
+        stream.write(existing)
+
+      with patch.object(mangohud, "get_config_path", return_value=config_path), patch.object(
+        mangohud, "_target_user_owner", return_value=None
+      ), patch.object(mangohud, "_write_mangohud_config_atomically") as write_config:
+        result = mangohud.apply_profile({
+          "fpsLimitEnabled": True,
+          "fpsLimit": 60,
+          "fpsLimitMethod": "late",
+        })
+
+      self.assertEqual(result, config_path)
+      write_config.assert_not_called()
+      with open(config_path, "r", encoding="utf-8") as stream:
+        self.assertEqual(stream.read(), existing)
+
   def test_apply_profile_disables_fps_limit_when_profile_option_is_off(self):
     with tempfile.TemporaryDirectory() as directory:
       config_path = os.path.join(directory, "MangoHud.conf")
