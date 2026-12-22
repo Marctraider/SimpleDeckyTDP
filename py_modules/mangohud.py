@@ -316,7 +316,7 @@ def _ensure_directory(config_dir, owner):
       os.chmod(directory, 0o755)
 
 
-def _write_mangohud_config_atomically(config_path, content, owner=None, config_existed=False):
+def _write_mangohud_config_atomically(config_path, content, owner=None):
   """Replace MangoHud.conf atomically without exposing a truncated file.
 
   Resolve the path first so a user-config symlink remains intact and its target
@@ -401,10 +401,8 @@ def apply_profile(profile):
   try:
     with open(config_path, "r", encoding="utf-8") as config_file:
       existing_content = config_file.read()
-    config_existed = True
   except FileNotFoundError:
     existing_content = ""
-    config_existed = False
 
   lines = existing_content.splitlines()
   # Remove only the legacy telemetry section from older plugin versions.
@@ -443,7 +441,6 @@ def apply_profile(profile):
     config_path,
     content,
     owner=owner,
-    config_existed=config_existed,
   )
 
   return config_path
