@@ -139,9 +139,9 @@ const SchedExt = () => {
         info.currentMode === expectedMode)
     ) {
       if (noSchedulerExpected) {
-        return "Verified: no sched-ext scheduler active (system default)";
+        return "Inactive: no sched-ext scheduler is running, matching the system default";
       }
-      return `Verified: ${info.kernelScheduler || info.currentScheduler} · ${MODE_LABELS[info.currentMode] || "Unknown"}`;
+      return `Active: ${info.kernelScheduler || info.currentScheduler} · ${MODE_LABELS[info.currentMode] || "Unknown"} (kernel confirms scheduler; scx_loader reports profile)`;
     }
 
     const kernelStatus = info.kernelEnabled
