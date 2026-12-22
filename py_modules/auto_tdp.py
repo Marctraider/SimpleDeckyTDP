@@ -185,7 +185,7 @@ class HandheldCompanionStyleController:
     return modifier
 
   def update(self, actual_fps):
-    if not math.isfinite(actual_fps) or actual_fps <= 0:
+    if not math.isfinite(actual_fps):
       return self.spl
 
     # Match Handheld Companion's guard against extreme telemetry values.
