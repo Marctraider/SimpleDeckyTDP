@@ -24,7 +24,7 @@ The WMI write path reads all three current values before writing. When Lenovo's 
 Auto TDP is implemented for the Legion Go 2 and is saved as part of the active Decky TDP profile (default, per-game, and AC-power profiles where enabled).
 
 - Set a target from **5 to 144 FPS**. The controller adjusts **SPL** to approach that target while preserving the profile's SPPT and FPPT boost offsets.
-- FPS samples come from **Gamescope's \`mangoapp\` CSV telemetry in Steam Game Mode**. The plugin configures the live \`mangoapp\` logging block itself; Auto TDP does **not** require a per-game \`MANGOHUD=1\` launch option.
+- FPS samples come from **Gamescope's `mangoapp` CSV telemetry in Steam Game Mode**. The plugin configures the live `mangoapp` logging block itself; Auto TDP does **not** require a per-game `MANGOHUD=1` launch option.
 - The controller consumes the CSV's **FPS column only**. Frametime is not parsed or used as a control input.
 - Telemetry is sampled at approximately **115 ms**. Actual TDP writes are rate-limited to a minimum interval of **1.01 seconds** to avoid rapid firmware/EC writes.
 - When a usable RyzenAdj binary is available, live limits can use **0.1 W (100 mW) steps**. Otherwise Auto TDP remains functional through Lenovo WMI, using the firmware-supported step size. The status display reports the active backend and step size.
@@ -39,32 +39,32 @@ The fork adds a **1–144 FPS** MangoHud limiter with separate **Early (Frame pa
 
 For the in-game limiter, MangoHud must already be installed/injected, and the game launch environment must point to the same shared configuration file, for example:
 
-\`\`\`bash
+```bash
 MANGOHUD=1 MANGOHUD_CONFIGFILE=/home/<steam-user>/.config/MangoHud/MangoHud.conf %command%
-\`\`\`
+```
 
-The plugin resolves the Steam user's home directory when Decky runs as root; it does not silently write to \`/root/.config\`. It manages only its marked MangoHud settings: \`no_display\`, \`fps_limit\` and \`fps_limit_method\`. The overlay is hidden for limiter-only use, and disabling the cap writes \`fps_limit=0\`. Other user MangoHud directives are preserved.
+The plugin resolves the Steam user's home directory when Decky runs as root; it does not silently write to `/root/.config`. It manages only its marked MangoHud settings: `no_display`, `fps_limit` and `fps_limit_method`. The overlay is hidden for limiter-only use, and disabling the cap writes `fps_limit=0`. Other user MangoHud directives are preserved.
 
-MangoHud config changes are written using an atomic file replacement, preserve the existing file's ownership and permissions, and are skipped when the generated content is unchanged. **Profile changes that alter the limiter settings rewrite \`MangoHud.conf\` and trigger a live MangoHud reload. Some running games may crash during that reload, including on an AC/battery profile switch.** Keep limiter settings identical between profiles, or change profiles while the game is closed.
+MangoHud config changes are written using an atomic file replacement, preserve the existing file's ownership and permissions, and are skipped when the generated content is unchanged. **Profile changes that alter the limiter settings rewrite `MangoHud.conf` and trigger a live MangoHud reload. Some running games may crash during that reload, including on an AC/battery profile switch.** Keep limiter settings identical between profiles, or change profiles while the game is closed.
 
 When Auto TDP is enabled, the UI warns if the FPS cap is below the recommended **10% headroom** above the Auto TDP target; a cap that is too close to the target can hide performance that Auto TDP could otherwise use.
 
 ### AC/DC sched-ext scheduler profiles
 
-The fork adds a **sched-ext Scheduler** section backed by CachyOS **\`scx_loader\`**:
+The fork adds a **sched-ext Scheduler** section backed by CachyOS **`scx_loader`**:
 
 - Save a scheduler and supported mode independently for **Battery / DC** and **Plugged in / AC**.
 - These scheduler choices are global for the power source; they are shared by all game profiles and are not per-game settings.
-- Select the system default or a scheduler/mode reported by \`scx_loader\`. Available modes depend on the selected scheduler.
+- Select the system default or a scheduler/mode reported by `scx_loader`. Available modes depend on the selected scheduler.
 - The plugin applies the corresponding choice when the detected power source changes. The UI reports both loader state and the scheduler state exposed by the kernel.
-- Choosing **System default** restores the default configured in \`scx_loader\`. The plugin does not edit \`/etc/scx_loader.toml\`; authorization, when required, is handled by the system's PolicyKit agent.
+- Choosing **System default** restores the default configured in `scx_loader`. The plugin does not edit `/etc/scx_loader.toml`; authorization, when required, is handled by the system's PolicyKit agent.
 
-This section requires a working \`scx_loader\` D-Bus service and sched-ext support in the running kernel. It is not a generic scheduler manager for systems without \`scx_loader\`.
+This section requires a working `scx_loader` D-Bus service and sched-ext support in the running kernel. It is not a generic scheduler manager for systems without `scx_loader`.
 
 ### CPU controls and System Info
 
 - Clean default TDP profiles store **CPU Boost enabled**.
-- The recommended CPU power profile uses the \`powersave\` governor. For \`amd-pstate-epp\`, its recommended EPP is \`balance_performance\`; the equivalent Intel P-State default is \`balance_power\`.
+- The recommended CPU power profile uses the `powersave` governor. For `amd-pstate-epp`, its recommended EPP is `balance_performance`; the equivalent Intel P-State default is `balance_power`.
 - The CPU controls expose CPU Boost and the EPP selector. The fork no longer exposes the upstream manual CPU governor slider; the active governor is reported in **System Info** instead.
 - **Current EPP** is shown separately and refreshed periodically, including a mixed-core indication when values differ between cores.
 - **System Info** reports the detected scaling driver, AMD/Intel P-State mode where applicable, and current CPU governor.
@@ -86,7 +86,7 @@ The **Reset Settings** action performs a broader cleanup than deleting the setti
 
 - Stops Auto TDP and removes its generated telemetry block and CSV logs.
 - Removes the plugin-owned FPS limiter block from the shared MangoHud config while preserving unrelated user directives.
-- Restores the \`scx_loader\` system-default scheduler.
+- Restores the `scx_loader` system-default scheduler.
 - Resets a supported device charge limit to 100%.
 - Deletes the plugin's saved settings/profile directory and restarts Decky Loader.
 
