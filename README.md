@@ -23,7 +23,7 @@ The WMI write path reads all three current values before writing. When Lenovo's 
 
 Auto TDP is implemented for the Legion Go 2 and is saved as part of the active Decky TDP profile (default, per-game, and AC-power profiles where enabled).
 
-- Set a target from **5 to 144 FPS**. The controller adjusts **SPL** to approach that target while preserving the profile's SPPT and FPPT boost offsets.
+- Auto TDP is **off by default**, with a default target of **60 FPS**. When enabled, set a target from **5 to 144 FPS**. The controller adjusts **SPL** to approach that target while preserving the profile's SPPT and FPPT boost offsets.
 - FPS samples come from **Gamescope's `mangoapp` CSV telemetry in Steam Game Mode**. The plugin configures the live `mangoapp` logging block itself; Auto TDP does **not** require a per-game `MANGOHUD=1` launch option.
 - The controller consumes the CSV's **FPS column only**. Frametime is not parsed or used as a control input.
 - Telemetry is sampled at approximately **115 ms**. Actual TDP writes are rate-limited to a minimum interval of **1.01 seconds** to avoid rapid firmware/EC writes.
@@ -40,7 +40,7 @@ The fork adds a **1–144 FPS** MangoHud limiter with separate **Early (Frame pa
 For the in-game limiter, MangoHud must already be installed/injected, and the game launch environment must point to the same shared configuration file, for example:
 
 ```bash
-MANGOHUD=1 MANGOHUD_CONFIGFILE=/home/<steam-user>/.config/MangoHud/MangoHud.conf %command%
+MANGOHUD=1 MANGOHUD_CONFIGFILE="$HOME/.config/MangoHud/MangoHud.conf" %command%
 ```
 
 The plugin resolves the Steam user's home directory when Decky runs as root; it does not silently write to `/root/.config`. It manages only its marked MangoHud settings: `no_display`, `fps_limit` and `fps_limit_method`. The overlay is hidden for limiter-only use, and disabling the cap writes `fps_limit=0`. Other user MangoHud directives are preserved.
@@ -86,7 +86,7 @@ The **Reset Settings** action performs a broader cleanup than deleting the setti
 
 - Stops Auto TDP and removes its generated telemetry block and CSV logs.
 - Removes the plugin-owned FPS limiter block from the shared MangoHud config while preserving unrelated user directives.
-- Restores the `scx_loader` system-default scheduler.
+- Requests restoration of the `scx_loader` system-default scheduler; failures are reported as reset warnings.
 - Resets a supported device charge limit to 100%.
 - Deletes the plugin's saved settings/profile directory and restarts Decky Loader.
 
