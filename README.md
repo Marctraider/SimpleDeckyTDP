@@ -33,6 +33,14 @@ Auto TDP is implemented for the Legion Go 2 and is saved as part of the active D
 
 Auto TDP is an FPS-to-power controller. It does not read frametime, detect shader compilation or asset-streaming stutter, or directly control CPU/GPU clocks.
 
+#### Why Auto TDP can still matter on Linux
+
+Linux does not automatically avoid every power-efficiency problem caused by an FPS cap. In some games, including **Cyberpunk 2077 in testing with CPU Boost enabled**, game logic is closely tied to the rate at which frames are generated. When an FPS cap reduces GPU load, the CPU can use the newly available APU power budget to run game logic faster. A single CPU core may then boost toward its maximum frequency, increasing CPU power draw enough that the capped game can consume as much or even more total power than it did without the cap.
+
+This does not happen in every game: some decouple most game logic from frame generation, so reducing the rendered frame rate does not create the same CPU workload or boost behavior. The issue has been observed on both Windows and Linux; using Linux alone does not prevent it.
+
+In the Cyberpunk case, changing CPU schedulers, governors or EPP settings did not resolve the behavior. Disabling CPU Boost stopped it, but that is a blunt workaround: it also prevents games from using boost clocks when they would otherwise be beneficial. Auto TDP provides a more flexible way to manage the APU's sustained power budget while retaining CPU Boost, and remains useful for games that exhibit this behavior.
+
 ### Profile-aware MangoHud FPS limiter
 
 The fork adds a **1–144 FPS** MangoHud limiter with separate **Early (Frame pacing)** and **Late (Low latency)** methods. The setting is stored per Decky TDP profile, so it can differ between the default, game and optional AC-power profiles. New AC profiles start with the limiter disabled.
