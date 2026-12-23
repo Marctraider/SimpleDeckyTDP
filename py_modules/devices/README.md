@@ -19,11 +19,11 @@ The applied SPL/SPPT/FPPT values and firmware ranges are shown beneath the slide
 
 ### Auto TDP on Legion Go 2
 
-Auto TDP is available on the Legion Go 2 path. It targets 5–144 FPS using Gamescope \`mangoapp\` CSV telemetry in Steam Game Mode and adjusts SPL while preserving the configured SPPT/FPPT offsets.
+Auto TDP is available on the Legion Go 2 path. It targets 5–144 FPS using Gamescope `mangoapp` CSV telemetry in Steam Game Mode and adjusts SPL while preserving the configured SPPT/FPPT offsets.
 
 A usable RyzenAdj binary enables 0.1 W adaptive steps; without it, Auto TDP uses Lenovo WMI and the firmware-supported increment. Auto TDP falls back to the profile's fixed TDP if telemetry becomes stale and retries telemetry discovery so it can recover when fresh samples return. See the [main README](../../README.md#fps-targeted-auto-tdp) for the polling, write-rate and telemetry-log details.
 
-The Legion Go 2 path is detected and handled separately from the legacy Legion Go / Go S WMI toggle described below. The dedicated Go 2 path does not depend on manually enabling the legacy \`Lenovo Custom TDP Mode\` advanced option.
+The Legion Go 2 path is detected and handled separately from the legacy Legion Go / Go S WMI toggle described below. The dedicated Go 2 path does not depend on manually enabling the legacy `Lenovo Custom TDP Mode` advanced option.
 
 ## WMI TDP method for the Legion Go and Go S
 
